@@ -11,6 +11,7 @@ export function useRealEstateDateRange(earliestDate?: string): DateRangeState & 
   const setDateRange = async (range: string): Promise<void> => {
     const now = new Date();
     setDateRangeValue(range);
+    if (range === "custom") return;
     if (range === "thisMonth") setStartDate(new Date(now.getFullYear(), now.getMonth(), 1));
     if (range === "lastMonth") {
       setStartDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));

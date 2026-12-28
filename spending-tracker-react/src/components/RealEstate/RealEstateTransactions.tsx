@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Alert,
   Box,
   Button,
   Chip,
-  FormControl,
+  Collapse,
   FormControlLabel,
   IconButton,
   InputAdornment,
-  InputLabel,
   MenuItem,
   Paper,
-  Select,
   Stack,
   Switch,
   Table,
@@ -31,8 +29,10 @@ import {
   DeleteOutline as DeleteIcon,
   EditOutlined as EditIcon,
   Search as SearchIcon,
+  Tune as TuneIcon,
 } from "@mui/icons-material";
 import DateRangeSelector from "../shared/DateRangeSelector";
+import { dateRangeOptions } from "../../hooks/useDateRange";
 import {
   deleteRealEstateTransaction,
   getRealEstateReceiptUrl,
@@ -54,6 +54,8 @@ const formatDate = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
+const ledgerDateRanges = [...dateRangeOptions, { value: "custom", label: "Custom range" }];
+
 interface Props {
   data: RealEstatePageData;
   onRefresh: () => Promise<void>;
@@ -68,6 +70,8 @@ export default function RealEstateTransactions({ data, onRefresh }: Props) {
   const [receipt, setReceipt] = useState<RealEstateReceiptFilter>("all");
   const [search, setSearch] = useState("");
   const [schedulesOnly, setSchedulesOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -96,6 +100,9 @@ export default function RealEstateTransactions({ data, onRefresh }: Props) {
       search,
     },
   ), [categoryId, data.transactions, end, propertyId, receipt, schedulesOnly, search, start, type, unitId]);
+  const activeFilterCount = [
+    propertyId, unitId, type !== "all", categoryId, receipt !== "all", schedulesOnly,
+  ].filter(Boolean).length;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / rowsPerPage) - 1));
   const visibleRows = filtered.slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage);
 
@@ -114,6 +121,15 @@ export default function RealEstateTransactions({ data, onRefresh }: Props) {
   };
 
   const resetPage = () => setPage(0);
+  const clearFilters = () => {
+    setPropertyId(0);
+    setUnitId(0);
+    setType("all");
+    setCategoryId(0);
+    setReceipt("all");
+    setSchedulesOnly(false);
+    resetPage();
+  };
   const openAdd = () => { setEditing(null); setDialogOpen(true); };
   const openEdit = (transaction: RealEstateTransaction) => { setEditing(transaction); setDialogOpen(true); };
 
@@ -143,23 +159,95 @@ export default function RealEstateTransactions({ data, onRefresh }: Props) {
       </Stack>
       {error ? <Alert severity="error">{error}</Alert> : null}
 
-      <Paper className="real-estate-filter-panel">
-        <Box className="real-estate-date-filter">
-          {data.recurrenceAvailable && (
-            <FormControlLabel
-              control={<Switch checked={schedulesOnly} onChange={(event) => { setSchedulesOnly(event.target.checked); resetPage(); }} />}
-              label="Recurring schedules only"
-            />
+      <Paper variant="outlined" className="real-estate-filter-panel">
+        <div className="real-estate-filter-toolbar">
+          <TextField
+            className="real-estate-search"
+            size="small"
+            label="Search transactions"
+            value={search}
+            onChange={(event) => { setSearch(event.target.value); resetPage(); }}
+            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
+          />
+          {!schedulesOnly && (
+            <div className="real-estate-date-filter">
+              <DateRangeSelector
+                {...dateRange}
+                options={ledgerDateRanges}
+                showDatePickers={dateRange.dateRange === "custom"}
+              />
+            </div>
           )}
-          {!schedulesOnly && <DateRangeSelector {...dateRange} size="small" />}
-        </Box>
-        <TextField size="small" label="Search" value={search} onChange={(event) => { setSearch(event.target.value); resetPage(); }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-        <FormControl size="small"><InputLabel>Property</InputLabel><Select value={propertyId} label="Property" onChange={(event) => { const next = Number(event.target.value); setPropertyId(next); if (unitId && !data.units.some((unit) => unit.realEstateUnitId === unitId && unit.realEstatePropertyId === next)) setUnitId(0); resetPage(); }}><MenuItem value={0}>All</MenuItem>{data.properties.map((property) => <MenuItem key={property.realEstatePropertyId} value={property.realEstatePropertyId}>{property.name}</MenuItem>)}</Select></FormControl>
-        <FormControl size="small"><InputLabel>Unit</InputLabel><Select value={unitId} label="Unit" onChange={(event) => { setUnitId(Number(event.target.value)); resetPage(); }}><MenuItem value={0}>All</MenuItem>{availableUnits.map((unit) => <MenuItem key={unit.realEstateUnitId} value={unit.realEstateUnitId}>{unit.name}</MenuItem>)}</Select></FormControl>
-        <FormControl size="small"><InputLabel>Type</InputLabel><Select value={type} label="Type" onChange={(event) => { const next = event.target.value as RealEstateTransactionType | "all"; setType(next); if (categoryId && !data.categories.some((category) => category.realEstateCategoryId === categoryId && (next === "all" || category.type === next))) setCategoryId(0); resetPage(); }}><MenuItem value="all">All</MenuItem><MenuItem value="income">Income</MenuItem><MenuItem value="expense">Expense</MenuItem></Select></FormControl>
-        <FormControl size="small"><InputLabel>Category</InputLabel><Select value={categoryId} label="Category" onChange={(event) => { setCategoryId(Number(event.target.value)); resetPage(); }}><MenuItem value={0}>All</MenuItem>{availableCategories.map((category) => <MenuItem key={category.realEstateCategoryId} value={category.realEstateCategoryId}>{category.name}</MenuItem>)}</Select></FormControl>
-        <FormControl size="small"><InputLabel>Receipt</InputLabel><Select value={receipt} label="Receipt" onChange={(event) => { setReceipt(event.target.value as RealEstateReceiptFilter); resetPage(); }}><MenuItem value="all">All</MenuItem><MenuItem value="with">With receipt</MenuItem><MenuItem value="without">Without receipt</MenuItem></Select></FormControl>
+          <Button
+            variant="outlined"
+            color={activeFilterCount ? "primary" : "inherit"}
+            startIcon={<TuneIcon />}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {activeFilterCount ? `Filters (${activeFilterCount})` : "Filters"}
+          </Button>
+        </div>
+        <Collapse in={filtersOpen} id={filtersId} unmountOnExit>
+          <div className="real-estate-filter-details">
+            <div className="real-estate-filter-fields">
+              <TextField select size="small" label="Property" value={propertyId} onChange={(event) => {
+                const next = Number(event.target.value);
+                setPropertyId(next);
+                if (next && !data.units.some((unit) => unit.realEstateUnitId === unitId && unit.realEstatePropertyId === next)) {
+                  setUnitId(0);
+                }
+                resetPage();
+              }}>
+                <MenuItem value={0}>All properties</MenuItem>
+                {data.properties.map((property) => (
+                  <MenuItem key={property.realEstatePropertyId} value={property.realEstatePropertyId}>{property.name}</MenuItem>
+                ))}
+              </TextField>
+              <TextField select size="small" label="Unit" value={unitId}
+                onChange={(event) => { setUnitId(Number(event.target.value)); resetPage(); }}>
+                <MenuItem value={0}>All units</MenuItem>
+                {availableUnits.map((unit) => <MenuItem key={unit.realEstateUnitId} value={unit.realEstateUnitId}>{unit.name}</MenuItem>)}
+              </TextField>
+              <TextField select size="small" label="Type" value={type} onChange={(event) => {
+                const next = event.target.value as RealEstateTransactionType | "all";
+                setType(next);
+                if (categoryId && !data.categories.some((category) => (
+                  category.realEstateCategoryId === categoryId && (next === "all" || category.type === next)
+                ))) setCategoryId(0);
+                resetPage();
+              }}>
+                <MenuItem value="all">All types</MenuItem>
+                <MenuItem value="income">Income</MenuItem>
+                <MenuItem value="expense">Expense</MenuItem>
+              </TextField>
+              <TextField select size="small" label="Category" value={categoryId}
+                onChange={(event) => { setCategoryId(Number(event.target.value)); resetPage(); }}>
+                <MenuItem value={0}>All categories</MenuItem>
+                {availableCategories.map((category) => (
+                  <MenuItem key={category.realEstateCategoryId} value={category.realEstateCategoryId}>{category.name}</MenuItem>
+                ))}
+              </TextField>
+              <TextField select size="small" label="Receipt" value={receipt}
+                onChange={(event) => { setReceipt(event.target.value as RealEstateReceiptFilter); resetPage(); }}>
+                <MenuItem value="all">Any receipt status</MenuItem>
+                <MenuItem value="with">With receipt</MenuItem>
+                <MenuItem value="without">Without receipt</MenuItem>
+              </TextField>
+            </div>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
+              {data.recurrenceAvailable && (
+                <FormControlLabel
+                  control={<Switch size="small" checked={schedulesOnly}
+                    onChange={(event) => { setSchedulesOnly(event.target.checked); resetPage(); }} />}
+                  label="Recurring schedules only"
+                />
+              )}
+              {activeFilterCount > 0 && <Button size="small" onClick={clearFilters}>Clear filters</Button>}
+            </Stack>
+          </div>
+        </Collapse>
       </Paper>
 
       <Paper>
