@@ -56,3 +56,12 @@ coverage/
 # Dependencies
 package-lock.json
 yarn.lock
+
+# Reproducible application installs
+!spending-tracker-react/package-lock.json
+
+# Local TurboTenant import tool and private source manifest
+/spending-tracker-react/database/import/
+
+# Local teardown for disposable databases
+/spending-tracker-react/database/migrations/real-estate.down.sql

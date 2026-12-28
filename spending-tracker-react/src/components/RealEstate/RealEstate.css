@@ -1,0 +1,175 @@
+.real-estate-container {
+  width: min(1440px, 100%);
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.real-estate-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid;
+  border-color: var(--real-estate-divider, rgba(127, 127, 127, 0.25));
+}
+
+.real-estate-page-header .MuiTabs-root {
+  min-height: 52px;
+}
+
+.real-estate-section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.real-estate-loading,
+.real-estate-empty-state {
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.real-estate-empty-state {
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  padding: 32px;
+}
+
+.real-estate-filter-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.real-estate-filter-panel {
+  padding: 16px;
+}
+
+.real-estate-filter-panel > .MuiFormControl-root,
+.real-estate-filter-panel > .MuiTextField-root {
+  min-width: 150px;
+  flex: 1 1 150px;
+}
+
+.real-estate-date-filter {
+  flex: 1 1 100%;
+}
+
+.real-estate-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+}
+
+.real-estate-stat-card {
+  padding: 20px;
+  border-left: 4px solid transparent;
+}
+
+.real-estate-stat-card--income {
+  border-left-color: var(--mui-palette-success-main, #2e7d32);
+}
+
+.real-estate-stat-card--expense {
+  border-left-color: var(--mui-palette-error-main, #d32f2f);
+}
+
+.real-estate-stat-card--neutral {
+  border-left-color: var(--mui-palette-primary-main, #1976d2);
+}
+
+.real-estate-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.real-estate-panel {
+  padding: 20px;
+}
+
+.real-estate-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.real-estate-entry-wide {
+  grid-column: 1 / -1;
+}
+
+.real-estate-unit-row {
+  padding-left: 36px !important;
+}
+
+.real-estate-setting-row,
+.real-estate-unit-row {
+  padding-right: 116px !important;
+}
+
+@media (max-width: 900px) {
+  .real-estate-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .real-estate-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .real-estate-container {
+    padding: 16px 12px 28px;
+  }
+
+  .real-estate-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .real-estate-page-header .MuiTabs-root {
+    width: 100%;
+  }
+
+  .real-estate-filter-panel,
+  .real-estate-date-filter > .MuiBox-root,
+  .real-estate-date-filter > .MuiBox-root > .MuiBox-root {
+    align-items: stretch;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .real-estate-filter-panel > .MuiFormControl-root,
+  .real-estate-filter-panel > .MuiTextField-root,
+  .real-estate-date-filter .MuiFormControl-root,
+  .real-estate-date-filter .MuiTextField-root {
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .real-estate-filter-panel > .MuiFormControl-root,
+  .real-estate-filter-panel > .MuiTextField-root {
+    flex: 0 0 auto;
+  }
+
+  .real-estate-stat-grid,
+  .real-estate-entry-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .real-estate-entry-wide {
+    grid-column: auto;
+  }
+
+  .real-estate-panel {
+    padding: 16px;
+  }
+
+}

@@ -13,6 +13,7 @@ export const findUserAccountId = async (
     .from("AccountMembers")
     .select("AccountId")
     .eq("Status", "active")
+    .order("AccountId", { ascending: true })
     .limit(1)
     .maybeSingle();
 
