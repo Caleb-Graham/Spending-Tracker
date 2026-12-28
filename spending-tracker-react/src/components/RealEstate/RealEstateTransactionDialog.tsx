@@ -249,7 +249,7 @@ export default function RealEstateTransactionDialog({ open, data, transaction, o
             slotProps={{ select: { MenuProps: { disableScrollLock: true } } }}
             helperText={data.recurrenceAvailable
               ? "Due entries post when Real Estate opens."
-              : "Recurring entries require a database update."}
+              : "Recurring entries are unavailable right now."}
           >
             <MenuItem value="">Does not repeat</MenuItem>
             <MenuItem value="DAILY">Daily</MenuItem>

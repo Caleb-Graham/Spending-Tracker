@@ -54,11 +54,11 @@ const EMPTY_DATA: RealEstatePageData = {
 
 const LOAD_TIMEOUT_MS = 15_000;
 
-function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, label: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timeoutId = window.setTimeout(
       () => reject(new Error(`${label} timed out. Check your connection and try again.`)),
-      LOAD_TIMEOUT_MS,
+      timeoutMs,
     );
     promise.then(resolve, reject).finally(() => window.clearTimeout(timeoutId));
   });
@@ -70,6 +70,7 @@ export default function RealEstate() {
   const [data, setData] = useState<RealEstatePageData>(EMPTY_DATA);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [recurrenceWarning, setRecurrenceWarning] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupName, setSetupName] = useState("");
   const [setupAddress, setSetupAddress] = useState("");
@@ -91,6 +92,7 @@ export default function RealEstate() {
     const request = (async () => {
       setIsLoading(true);
       setError(null);
+      setRecurrenceWarning(false);
       try {
         const accessToken = await getAccessTokenRef.current();
         if (!accessToken) throw new Error("No access token available");
@@ -103,10 +105,17 @@ export default function RealEstate() {
           getRealEstateProperties(accountId, accessToken),
           getRealEstateUnits(accountId, accessToken),
           getRealEstateCategories(accountId, accessToken),
-          postDueRealEstateTransactions(accountId).then(async (recurrenceAvailable) => ({
-            recurrenceAvailable,
-            transactions: await getRealEstateTransactions(accountId, accessToken),
-          })),
+          (async () => {
+            let recurrenceAvailable = false;
+            try {
+              recurrenceAvailable = await withTimeout(
+                postDueRealEstateTransactions(accountId), "Recurring transactions", 5_000,
+              );
+            } catch {
+              setRecurrenceWarning(true);
+            }
+            return { recurrenceAvailable, transactions: await getRealEstateTransactions(accountId, accessToken) };
+          })(),
         ]), "Real Estate data loading");
         setData({ accountId, properties, units, categories, ...ledger });
       } catch (loadError) {
@@ -166,6 +175,11 @@ export default function RealEstate() {
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void loadData()}>Retry</Button>}>
           Real Estate accounting could not be loaded: {error}
+        </Alert>
+      )}
+      {recurrenceWarning && !error && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void loadData()}>Retry</Button>}>
+          Recurring entries could not be posted. Totals show the transactions already recorded.
         </Alert>
       )}
       {isLoading && !data.accountId ? (

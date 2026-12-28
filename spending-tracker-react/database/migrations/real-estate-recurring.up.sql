@@ -37,7 +37,8 @@ CREATE FUNCTION public.post_due_real_estate_transactions(p_account_id integer)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = ''
+-- The account policies and existing triggers resolve their helpers in public.
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   schedule public."RealEstateTransactions"%ROWTYPE;

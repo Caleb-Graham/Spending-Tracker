@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getUnits: vi.fn(),
   getCategories: vi.fn(),
   getTransactions: vi.fn(),
+  postDue: vi.fn(),
   findAccount: vi.fn(),
   initialize: vi.fn(),
   tokenCalls: 0,
@@ -30,7 +31,7 @@ vi.mock("../../services/realEstateService", () => ({
   getRealEstateCategories: mocks.getCategories,
   getRealEstateTransactions: mocks.getTransactions,
   initializeRealEstateAccount: mocks.initialize,
-  postDueRealEstateTransactions: vi.fn().mockResolvedValue(true),
+  postDueRealEstateTransactions: mocks.postDue,
 }));
 vi.mock("./RealEstateDashboard", () => ({ default: () => <div>Dashboard content</div> }));
 vi.mock("./RealEstateTransactions", () => ({ default: () => <div>Transactions</div> }));
@@ -46,6 +47,7 @@ describe("Real Estate loading", () => {
     mocks.getUnits.mockResolvedValue([]);
     mocks.getCategories.mockResolvedValue([]);
     mocks.getTransactions.mockResolvedValue([]);
+    mocks.postDue.mockResolvedValue(true);
     mocks.findAccount.mockResolvedValue(7);
   });
 
@@ -80,6 +82,20 @@ describe("Real Estate loading", () => {
     expect(await screen.findByText("Dashboard content")).toBeTruthy();
     expect(screen.getAllByRole("tab")[0].textContent).toBe("Dashboard");
     expect(screen.getByRole("tab", { name: "Dashboard" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("keeps the ledger visible when recurrence posting fails", async () => {
+    mocks.getProperties.mockResolvedValue([{ realEstatePropertyId: 1 }]);
+    mocks.postDue.mockRejectedValueOnce(new Error("Posting failed"));
+    render(
+      <MemoryRouter initialEntries={["/real-estate/transactions"]}>
+        <Routes><Route path="/real-estate/*" element={<RealEstate />} /></Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Transactions", { selector: "div" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Recurring entries could not be posted");
+    expect(mocks.getTransactions).toHaveBeenCalledWith(7, "access-token");
   });
 
   test("shows a retryable load error without claiming the user has no account", async () => {
