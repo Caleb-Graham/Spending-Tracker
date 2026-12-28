@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { del, get } from "@vercel/blob";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { getAuthenticatedUserId, getDatabasePool, isSameOriginRequest, parsePositiveInt } from "./_server";
+import { getAuthenticatedUserId, getDatabasePool, isSameOriginRequest, parsePositiveInt } from "./_server.js";
 
 async function findReceipt(receiptId: number, userId: string) {
   const result = await getDatabasePool().query(

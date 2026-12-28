@@ -8,7 +8,7 @@ import {
   receiptPathPrefix,
   REAL_ESTATE_RECEIPT_MAX_BYTES,
   REAL_ESTATE_RECEIPT_TYPES,
-} from "./_server";
+} from "./_server.js";
 
 interface ReceiptClientPayload {
   accountId: number;

@@ -6,7 +6,7 @@ import {
   getDatabasePool,
   isSameOriginRequest,
   parsePositiveInt,
-} from "./_server";
+} from "./_server.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "DELETE") return res.status(405).json({ error: "Method not allowed" });
