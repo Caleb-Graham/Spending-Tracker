@@ -350,13 +350,11 @@ const transactionSelect = `
   RealEstateReceipts!FK_RealEstateReceipts_Transaction(RealEstateReceiptId, OriginalFileName, ContentType, SizeBytes, CreatedAt)
 `;
 
-export async function postDueRealEstateTransactions(accountId: number, accessToken: string): Promise<boolean> {
-  const { error } = await PostgrestClientFactory.createClient(accessToken)
-    .rpc("post_due_real_estate_transactions", { p_account_id: accountId });
-  // The ledger is usable before the recurrence migration is applied.
-  if (error?.code === "PGRST202" || error?.code === "42883") return false;
-  throwIfError(error, "Failed to post recurring real estate transactions");
-  return true;
+export async function postDueRealEstateTransactions(accountId: number): Promise<boolean> {
+  const response = await authorizedFetch(`/api/real-estate/recurrence?accountId=${accountId}`, { method: "POST" });
+  if (!response.ok) throw new Error("Failed to post recurring real estate transactions");
+  const result = await response.json() as { available: boolean };
+  return result.available;
 }
 
 export async function getRealEstateTransactions(

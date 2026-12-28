@@ -103,7 +103,7 @@ export default function RealEstate() {
           getRealEstateProperties(accountId, accessToken),
           getRealEstateUnits(accountId, accessToken),
           getRealEstateCategories(accountId, accessToken),
-          postDueRealEstateTransactions(accountId, accessToken).then(async (recurrenceAvailable) => ({
+          postDueRealEstateTransactions(accountId).then(async (recurrenceAvailable) => ({
             recurrenceAvailable,
             transactions: await getRealEstateTransactions(accountId, accessToken),
           })),

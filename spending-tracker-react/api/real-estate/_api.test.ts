@@ -32,6 +32,7 @@ import receiptHandler from "./receipt";
 import finalizeHandler from "./receipt-finalize";
 import uploadHandler from "./receipt-upload";
 import transactionHandler from "./transaction";
+import recurrenceHandler from "./recurrence";
 
 function response() {
   const state: { status: number; body?: unknown } = { status: 200 };
@@ -71,6 +72,26 @@ describe("real estate receipt and transaction APIs", () => {
     await transactionHandler(request("DELETE", { transactionId: "20" }), res);
     expect(state.status).toBe(404);
     expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+  });
+
+  test.each([
+    { rows: [], status: 404, available: false },
+    { rows: [{ available: false }], status: 200, available: false },
+    { rows: [{ available: true }], status: 200, available: true },
+  ])("posts due transactions only for an active member with recurrence installed", async ({ rows, status, available }) => {
+    const client = { query: vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce({ rows }), release: vi.fn() };
+    vi.mocked(getDatabasePool).mockReturnValue({ connect: vi.fn().mockResolvedValue(client) } as never);
+    const { res, state } = response();
+    await recurrenceHandler(request("POST", { accountId: "10" }), res);
+    expect(state.status).toBe(status);
+    expect(client.query.mock.calls[1][1]).toEqual([10, "user-1"]);
+    expect(client.query.mock.calls.some(([sql]) => sql === "SELECT public.post_due_real_estate_transactions($1)")).toBe(available);
+    if (available) {
+      expect(client.query).toHaveBeenCalledWith("SET LOCAL ROLE authenticated");
+      expect(client.query).toHaveBeenCalledWith("SELECT public.post_due_real_estate_transactions($1)", [10]);
+      expect(state.body).toEqual({ available: true });
+    }
+    expect(client.release).toHaveBeenCalledOnce();
   });
 
   test("rejects invalid finalized receipt types before storage access", async () => {
