@@ -1,4 +1,5 @@
 import { HexclaveClientApp, useUser } from "@hexclave/react";
+import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 
 // Hexclave client
@@ -13,19 +14,22 @@ export const hexclaveApp = new HexclaveClientApp({
 export function useAuth() {
   const user = useUser();
 
-  return {
+  const signOut = useCallback(() => user?.signOut(), [user]);
+  const getAccessToken = useCallback(async (): Promise<string | null> => {
+    if (!user) return null;
+    try {
+      return (await user.getAuthJson()).accessToken;
+    } catch (error) {
+      console.error("Failed to get auth token:", error);
+      return null;
+    }
+  }, [user]);
+
+  return useMemo(() => ({
     user,
     isPending: user === undefined,
     isAuthenticated: !!user,
-    signOut: () => user?.signOut(),
-    getAccessToken: async (): Promise<string | null> => {
-      if (!user) return null;
-      try {
-        return (await user.getAuthJson()).accessToken;
-      } catch (error) {
-        console.error("Failed to get auth token:", error);
-        return null;
-      }
-    },
-  };
+    signOut,
+    getAccessToken,
+  }), [getAccessToken, signOut, user]);
 }

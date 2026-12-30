@@ -40,6 +40,7 @@ const Header: React.FC = () => {
     if (path.includes('/categories')) return '/categories';
     if (path.includes('/networth')) return '/networth';
     if (path.includes('/planning')) return '/planning';
+    if (path.includes('/real-estate')) return '/real-estate';
     return '/summary';
   };
 
@@ -73,6 +74,8 @@ const Header: React.FC = () => {
         <Box sx={{ flexGrow: 1, overflow: 'hidden' }}>
           <Tabs 
             value={getCurrentTab()} 
+            variant="scrollable"
+            scrollButtons="auto"
             textColor="inherit"
             indicatorColor="primary"
             sx={{
@@ -90,6 +93,7 @@ const Header: React.FC = () => {
             <Tab label="Categories" value="/categories" component={Link} to="/categories" />
             <Tab label="Net Worth" value="/networth" component={Link} to="/networth" />
             <Tab label="Planning" value="/planning" component={Link} to="/planning" />
+            <Tab label="Real Estate" value="/real-estate" component={Link} to="/real-estate/dashboard" />
           </Tabs>
         </Box>
 

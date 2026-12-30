@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Spending Tracker">
+  <rect width="64" height="64" fill="#000000" />
+  <path
+    d="M6 52
+       C10 51.9 13 51.6 16 50.8
+       C20 49.9 23 49 26 47.6
+       C30 45.7 33 43.5 36 41
+       C39.5 37.7 42 34.7 44 32
+       C47.2 27.5 49.2 23.9 51 21
+       C53.6 16.6 55.5 11.2 57 7.5
+       L57 57 L6 57 Z"
+    fill="#90CAF9"
+    opacity="0.28"
+  />
+  <path
+    d="M6 52
+       C10 51.9 13 51.6 16 50.8
+       C20 49.9 23 49 26 47.6
+       C30 45.7 33 43.5 36 41
+       C39.5 37.7 42 34.7 44 32
+       C47.2 27.5 49.2 23.9 51 21
+       C53.6 16.6 55.5 11.2 57 7.5"
+    fill="none"
+    stroke="#90CAF9"
+    stroke-width="3.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <g fill="#90CAF9">
+    <circle cx="6" cy="52" r="3" />
+    <circle cx="16" cy="50.8" r="3" />
+    <circle cx="26" cy="47.6" r="3" />
+    <circle cx="36" cy="41" r="3" />
+    <circle cx="44" cy="32" r="3" />
+    <circle cx="51" cy="21" r="3" />
+    <circle cx="57" cy="7.5" r="3.5" />
+  </g>
+</svg>

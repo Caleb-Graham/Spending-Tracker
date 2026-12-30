@@ -9,11 +9,13 @@ const mockAccountLookup = (result: {
   const query = {
     select: vi.fn(),
     eq: vi.fn(),
+    order: vi.fn(),
     limit: vi.fn(),
     maybeSingle: vi.fn().mockResolvedValue(result),
   };
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
+  query.order.mockReturnValue(query);
   query.limit.mockReturnValue(query);
 
   vi.spyOn(PostgrestClientFactory, "createClient").mockReturnValue({

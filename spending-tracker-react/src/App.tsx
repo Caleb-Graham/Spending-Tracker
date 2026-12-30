@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HexclaveProvider, HexclaveTheme, HexclaveHandler } from '@hexclave/react';
 import './App.css';
@@ -10,6 +10,8 @@ import NetWorth from './components/NetWorth/NetWorth';
 import Planning from './components/Planning/Planning';
 import { hexclaveApp, useAuth } from './utils/auth';
 import { ThemeProvider } from './context/ThemeContext';
+
+const RealEstate = lazy(() => import('./components/RealEstate/RealEstate'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isPending } = useAuth();
@@ -42,6 +44,7 @@ function AppRoutes() {
           <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />
           <Route path="/networth" element={<ProtectedRoute><NetWorth /></ProtectedRoute>} />
           <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />
+          <Route path="/real-estate/*" element={<ProtectedRoute><RealEstate /></ProtectedRoute>} />
           <Route path="/handler/*" element={<AuthHandler />} />
         </Routes>
       </div>
