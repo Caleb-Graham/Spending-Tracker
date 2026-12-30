@@ -673,7 +673,7 @@ const Summary = () => {
       {/* Sankey Diagram Section */}
       {displayView === 'sankey' && (
       <Box sx={{ mt: 2 }}>
-        <Paper sx={{ p: 3, overflow: 'hidden', borderRadius: 1 }}>
+        <Paper sx={{ py: 2, px: 1, overflow: 'hidden', borderRadius: 1 }}>
           {isLoading ? (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px' }}>
               <CircularProgress />
@@ -685,11 +685,7 @@ const Summary = () => {
               </Typography>
             </div>
           ) : (
-            <SankeyDiagram 
-              data={getSankeyData()} 
-              width={1600} 
-              height={1000} 
-            />
+            <SankeyDiagram data={getSankeyData()} />
           )}
         </Paper>
       </Box>

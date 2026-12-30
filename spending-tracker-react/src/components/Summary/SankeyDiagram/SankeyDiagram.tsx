@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3-selection';
-import { zoom, zoomIdentity } from 'd3-zoom';
-import { sankey, sankeyLinkHorizontal } from 'd3-sankey';
+import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
+import { sankey, sankeyLeft, sankeyLinkHorizontal } from 'd3-sankey';
 import { useTheme } from '@mui/material/styles';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { ZoomIn, ZoomOut, CenterFocusStrong } from '@mui/icons-material';
@@ -17,6 +17,10 @@ interface SankeyDiagramProps {
   height?: number;
 }
 
+const NODE_PADDING = 18;
+const MIN_CHART_WIDTH = 960;
+const CATEGORY_COLORS = ['#739ed1', '#589ca8', '#8a88be', '#557ca5', '#92b2ca', '#7d8ca0', '#6d9bad', '#a39bbc'];
+
 const SankeyDiagram: React.FC<SankeyDiagramProps> = ({ 
   data, 
   width,
@@ -24,265 +28,216 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 1200, height: 800 });
+  const [containerWidth, setContainerWidth] = useState(1200);
+  const chartWidth = width ?? Math.max(MIN_CHART_WIDTH, Math.floor(containerWidth));
   const [currentZoom, setCurrentZoom] = useState(1);
-  const zoomBehaviorRef = useRef<any>(null);
+  const zoomBehaviorRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const theme = useTheme();
   const isDarkMode = theme.palette.mode === 'dark';
 
-  // Update dimensions based on container size
   useEffect(() => {
-    const updateDimensions = () => {
-      if (containerRef.current) {
-        const containerRect = containerRef.current.getBoundingClientRect();
-        const containerWidth = containerRect.width || containerRef.current.offsetWidth;
-        const containerHeight = Math.max(500, window.innerHeight * 0.6); // At least 500px, max 60% of viewport
-        
-        // Calculate responsive dimensions with proper bounds
-        const responsiveWidth = Math.max(600, Math.min(containerWidth - 40, 1400)); // Min 600px, max 1400px
-        const responsiveHeight = Math.max(400, Math.min(containerHeight, 800)); // Min 400px, max 800px
-        
-        setDimensions({
-          width: width || responsiveWidth,
-          height: height || responsiveHeight
-        });
-      }
+    const container = containerRef.current;
+    if (!container) return;
+    const updateWidth = () => {
+      if (container.clientWidth) setContainerWidth(container.clientWidth);
     };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
-    // Initial update
-    updateDimensions();
-    
-    // Add resize observer for more accurate container size detection
-    const resizeObserver = new ResizeObserver(updateDimensions);
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-    }
-    
-    // Also listen to window resize as fallback
-    window.addEventListener('resize', updateDimensions);
-    
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', updateDimensions);
-    };
-  }, [width, height]);
+  const categoryCounts = new Map<string | undefined, number>();
+  for (const node of data.nodes) {
+    categoryCounts.set(node.category, (categoryCounts.get(node.category) ?? 0) + 1);
+  }
+  const chartHeight = Math.max(height ?? 620, 280 + Math.max(0, ...categoryCounts.values()) * (NODE_PADDING + 5));
 
   useEffect(() => {
-    if (!data || !data.nodes.length || !data.links.length) return;
+    const svgElement = svgRef.current;
+    if (!svgElement || !data.nodes.length || !data.links.length) return;
 
-    const svg = d3.select(svgRef.current);
-    svg.selectAll("*").remove(); // Clear previous render
+    const svg = d3.select(svgElement);
+    svg.selectAll("*").remove();
 
-    const margin = { top: 20, right: 20, bottom: 20, left: 20 };
-    const innerWidth = dimensions.width - margin.left - margin.right;
-    const innerHeight = dimensions.height - margin.top - margin.bottom;
-
-    // Ensure minimum dimensions for readability
-    if (innerWidth < 300 || innerHeight < 200) return;
-
-    // Create the sankey generator
-    const sankeyGenerator = sankey()
-      .nodeWidth(Math.max(15, Math.min(25, innerWidth * 0.02))) // Responsive node width
-      .nodePadding(Math.max(5, Math.min(12, innerHeight * 0.015))) // Responsive padding
-      .extent([[1, 1], [innerWidth - 1, innerHeight - 1]]);
-
-    // Transform data to the format D3 sankey expects
-    const sankeyData = {
-      nodes: data.nodes.map((d, i) => ({ ...d, index: i })),
-      links: data.links.map(d => ({
-        source: data.nodes.findIndex(n => n.id === d.source),
-        target: data.nodes.findIndex(n => n.id === d.target),
-        value: d.value
-      }))
+    const margin = {
+      top: 24,
+      right: Math.min(285, chartWidth * 0.24),
+      bottom: 24,
+      left: 16,
     };
+    const innerWidth = chartWidth - margin.left - margin.right;
+    const innerHeight = chartHeight - margin.top - margin.bottom;
+    const labelGap = 8;
+    const nodeWidth = 12;
+    const sankeyGenerator = sankey<SankeyData['nodes'][number], object>()
+      .nodeId((node) => node.id)
+      .nodeAlign(sankeyLeft)
+      .iterations(0) // Keep category order and distribute each column vertically.
+      .nodeWidth(nodeWidth)
+      .nodePadding(NODE_PADDING)
+      .extent([[0, 0], [innerWidth, innerHeight]]);
 
-    // Generate the sankey diagram
-    const graph = sankeyGenerator(sankeyData as any);
-    const { nodes, links } = graph;
-
-    // Color function for different node types
-    const getNodeColor = (category: string) => {
-      switch (category) {
-        case 'income':
-          return '#4CAF50'; // Green for income
-        case 'intermediate':
-          return '#2196F3'; // Blue for Available Money
-        case 'expense-parent':
-        case 'expense-child':
-          return '#FF9800'; // Orange for expense categories
-        default:
-          return '#9E9E9E'; // Gray fallback
+    const { nodes, links } = sankeyGenerator({
+      nodes: data.nodes.map((node) => ({ ...node })),
+      links: data.links.map((link) => ({ ...link })),
+    });
+    const parentColors = new Map(data.nodes
+      .filter((node) => node.category === 'expense-parent')
+      .map((node, index) => [node.id, CATEGORY_COLORS[index % CATEGORY_COLORS.length]]));
+    const getNodeColor = (node: typeof nodes[number]): string => {
+      if (node.category === 'income') return '#52a86a';
+      if (node.category === 'intermediate') return '#8696a6';
+      if (node.category === 'expense-child') {
+        const parent = node.targetLinks?.[0]?.source;
+        return typeof parent === 'object' ? parentColors.get(parent.id) ?? '#9e9e9e' : '#9e9e9e';
       }
+      return parentColors.get(node.id) ?? '#9e9e9e';
     };
 
     // Theme-aware colors
-    const linkColor = isDarkMode ? 'rgba(255, 255, 255, 0.3)' : 'rgba(0, 0, 0, 0.2)';
-    const linkHoverOpacity = isDarkMode ? 0.6 : 0.5;
+    const linkOpacity = isDarkMode ? 0.39 : 0.34;
     const textColor = isDarkMode ? '#e0e0e0' : '#333';
     const nodeStrokeColor = isDarkMode ? 'rgba(255, 255, 255, 0.3)' : 'rgba(0, 0, 0, 0.3)';
 
-    // Set up zoom behavior
-    const zoomBehavior = zoom()
-      .scaleExtent([0.3, 4]) // Allow zoom from 30% to 400%
-      .on('zoom', (event: any) => {
-        g.attr('transform', event.transform);
+    const zoomLayer = svg.append("g");
+    const g = zoomLayer.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+    const zoomBehavior = zoom<SVGSVGElement, unknown>()
+      .extent([[0, 0], [chartWidth, chartHeight]])
+      .scaleExtent([0.3, 4])
+      .filter((event) => !event.button && (event.type !== 'wheel' || event.ctrlKey))
+      .on('zoom', (event) => {
+        zoomLayer.attr('transform', event.transform);
         setCurrentZoom(event.transform.k);
       });
-    
-    zoomBehaviorRef.current = zoomBehavior;
-    
-    svg
-      .attr("width", dimensions.width)
-      .attr("height", dimensions.height)
-      .attr("viewBox", `0 0 ${dimensions.width} ${dimensions.height}`)
-      .attr("preserveAspectRatio", "xMidYMid meet")
-      .style("cursor", "grab")
-      .call(zoomBehavior as any)
-      .on("dblclick.zoom", null); // Disable double-click zoom
-    
-    const g = svg
-      .append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
 
-    // Add links
+    zoomBehaviorRef.current = zoomBehavior;
+    svg
+      .attr("width", chartWidth)
+      .attr("height", chartHeight)
+      .attr("viewBox", `0 0 ${chartWidth} ${chartHeight}`)
+      .style("cursor", "grab")
+      .call(zoomBehavior)
+      .call(zoomBehavior.transform, zoomIdentity)
+      .on("dblclick.zoom", null);
+
+    const totalIncome = links.reduce((sum, link) => (
+      typeof link.source === 'object' && link.source.category === 'income' ? sum + link.value : sum
+    ), 0);
+    const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+    const nodeValue = (node: typeof nodes[number]) => {
+      if (node.category === 'intermediate' && node.targetLinks?.length) {
+        return node.targetLinks.reduce((sum, link) => sum + link.value, 0);
+      }
+      return node.value ?? 0;
+    };
+    const showTooltip = (event: MouseEvent, label: string, value: number) => {
+      const tooltip = d3.select("body").append("div")
+        .attr("class", "sankey-tooltip")
+        .style("position", "absolute")
+        .style("background", "rgba(0, 0, 0, 0.85)")
+        .style("color", "white")
+        .style("padding", "8px")
+        .style("border-radius", "4px")
+        .style("font-size", "12px")
+        .style("pointer-events", "none")
+        .style("z-index", 1000)
+        .style("left", `${event.pageX + 10}px`)
+        .style("top", `${event.pageY - 10}px`);
+      tooltip.append("strong").text(label);
+      tooltip.append("div").text(currency.format(value));
+      if (totalIncome > 0) {
+        tooltip.append("div").text(`${(value / totalIncome * 100).toFixed(1)}% of total income`);
+      }
+    };
+    const hideTooltip = () => d3.selectAll(".sankey-tooltip").remove();
+
     g.append("g")
       .selectAll("path")
       .data(links)
       .join("path")
       .attr("d", sankeyLinkHorizontal())
-      .attr("stroke", linkColor)
-      .attr("stroke-opacity", isDarkMode ? 0.5 : 0.4)
-      .attr("stroke-width", (d: any) => Math.max(1, d.width))
+      .attr("stroke", (link) => {
+        const branch = typeof link.target === 'object' && link.target.category !== 'intermediate'
+          ? link.target : link.source;
+        return typeof branch === 'object' ? getNodeColor(branch) : '#9e9e9e';
+      })
+      .attr("stroke-opacity", linkOpacity)
+      .attr("stroke-width", (link) => Math.max(0.75, link.width ?? 0))
       .attr("fill", "none")
-      .on("mouseover", function(event, d: any) {
-        d3.select(this).attr("stroke-opacity", linkHoverOpacity);
-        
-        // Create tooltip
-        const tooltip = d3.select("body").append("div")
-          .attr("class", "sankey-tooltip")
-          .style("position", "absolute")
-          .style("background", "rgba(0, 0, 0, 0.8)")
-          .style("color", "white")
-          .style("padding", "8px")
-          .style("border-radius", "4px")
-          .style("font-size", "12px")
-          .style("pointer-events", "none")
-          .style("z-index", 1000);
-
-       
-        // Calculate total income for percentage calculation
-        const totalIncome = data.links
-          .filter(link => {
-            const sourceNode = data.nodes.find(n => n.id === link.source);
-            return sourceNode?.category === 'income';
-          })
-          .reduce((sum, link) => sum + link.value, 0);
-
-        const percentage = totalIncome > 0 ? (d.value / totalIncome * 100) : 0;
-
-        tooltip.html(`
-          <div><strong>${d.source.name}</strong> → <strong>${d.target.name}</strong></div>
-          <div>Amount: $${d.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          <div style="color: #90EE90; font-weight: bold;">Percentage: ${percentage.toFixed(1)}%</div>
-          <div style="font-size: 11px; opacity: 0.8;">of $${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} total income</div>
-        `)
-        .style("left", (event.pageX + 10) + "px")
-        .style("top", (event.pageY - 10) + "px");
+      .on("mouseover", function(event, link) {
+        d3.select(this).attr("stroke-opacity", 0.8);
+        if (typeof link.source === 'object' && typeof link.target === 'object') {
+          showTooltip(event, `${link.source.name} → ${link.target.name}`, link.value);
+        }
       })
       .on("mouseout", function() {
-        d3.select(this).attr("stroke-opacity", isDarkMode ? 0.5 : 0.4);
-        d3.selectAll(".sankey-tooltip").remove();
+        d3.select(this).attr("stroke-opacity", linkOpacity);
+        hideTooltip();
       });
 
-    // Add nodes
     const node = g.append("g")
       .selectAll("g")
       .data(nodes)
       .join("g");
 
     node.append("rect")
-      .attr("x", (d: any) => d.x0)
-      .attr("y", (d: any) => d.y0)
-      .attr("height", (d: any) => d.y1 - d.y0)
-      .attr("width", (d: any) => d.x1 - d.x0)
-      .attr("fill", (d: any) => getNodeColor(d.category || d.name))
+      .attr("x", (d) => d.x0 ?? 0)
+      .attr("y", (d) => d.y0 ?? 0)
+      .attr("height", (d) => Math.max(1, (d.y1 ?? 0) - (d.y0 ?? 0)))
+      .attr("width", nodeWidth)
+      .attr("fill", getNodeColor)
       .attr("stroke", nodeStrokeColor)
-      .attr("stroke-width", 0.5)
-      .on("mouseover", function(event, d: any) {
-        // Create tooltip
-        const tooltip = d3.select("body").append("div")
-          .attr("class", "sankey-tooltip")
-          .style("position", "absolute")
-          .style("background", "rgba(0, 0, 0, 0.8)")
-          .style("color", "white")
-          .style("padding", "8px")
-          .style("border-radius", "4px")
-          .style("font-size", "12px")
-          .style("pointer-events", "none")
-          .style("z-index", 1000);
+      .attr("stroke-width", 0.5);
 
-        // For the "Available Money" node, show the sum of incoming links (actual income)
-        // instead of the D3 calculated value which might be balanced incorrectly
-        let displayValue = d.value || 0;
-        if (d.name === 'Available Money') {
-          const incomingLinks = data.links.filter(link => link.target === d.id);
-          if (incomingLinks.length > 0) {
-            displayValue = incomingLinks.reduce((sum, link) => sum + link.value, 0);
-          }
+    const placeLabelOnRight = (d: typeof nodes[number]) =>
+      d.category === 'income' || !d.sourceLinks?.length;
+    const columnGap = innerWidth / Math.max(1, ...nodes.map((d) => d.depth ?? 0));
+
+    node.filter((d) => d.category !== 'intermediate').append("text")
+      .attr("x", (d) => placeLabelOnRight(d) ? (d.x1 ?? 0) + labelGap : (d.x0 ?? 0) - labelGap)
+      .attr("y", (d) => ((d.y1 ?? 0) + (d.y0 ?? 0)) / 2)
+      .attr("dy", "0.35em")
+      .attr("text-anchor", (d) => placeLabelOnRight(d) ? "start" : "end")
+      .attr("font-family", theme.typography.fontFamily ?? "sans-serif")
+      .attr("font-size", 13)
+      .attr("font-weight", (d) => d.sourceLinks?.length ? 600 : 400)
+      .attr("fill", textColor)
+      .attr("stroke", theme.palette.background.paper)
+      .attr("stroke-width", 3)
+      .attr("stroke-linejoin", "round")
+      .attr("paint-order", "stroke")
+      .text((d) => d.name)
+      .each(function(d) {
+        const space = placeLabelOnRight(d) && (d.x1 ?? 0) >= innerWidth - 1
+          ? margin.right
+          : columnGap - nodeWidth;
+        const available = space - labelGap - 6;
+        let label = d.name;
+        while (label.length > 1 && this.getComputedTextLength() > available) {
+          label = label.slice(0, -1);
+          this.textContent = label + '…';
         }
-
-         // Calculate total income for percentage calculation
-        const totalIncome = data.links
-          .filter(link => {
-            const sourceNode = data.nodes.find(n => n.id === link.source);
-            return sourceNode?.category === 'income';
-          })
-          .reduce((sum, link) => sum + link.value, 0);
-
-        const percentage = totalIncome > 0 ? (displayValue / totalIncome * 100) : 0;
-
-        tooltip.html(`
-          <div><strong>${d.name}</strong></div>
-          <div>Amount: $${displayValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          <div style="color: #90EE90; font-weight: bold;">Percentage: ${percentage.toFixed(1)}%</div>
-          <div style="font-size: 11px; opacity: 0.8;">of $${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} total income</div>
-        `)
-        .style("left", (event.pageX + 10) + "px")
-        .style("top", (event.pageY - 10) + "px");
-      })
-      .on("mouseout", function() {
-        d3.selectAll(".sankey-tooltip").remove();
       });
 
-    // Add node labels
-    node.append("text")
-      .attr("x", (d: any) => d.x0 < innerWidth / 2 ? d.x1 + 6 : d.x0 - 6)
-      .attr("y", (d: any) => (d.y1 + d.y0) / 2)
-      .attr("dy", "0.35em")
-      .attr("text-anchor", (d: any) => d.x0 < innerWidth / 2 ? "start" : "end")
-      .attr("font-family", "sans-serif")
-      .attr("font-size", `${Math.max(9, Math.min(12, innerWidth * 0.01))}px`) // Responsive font size
-      .attr("fill", textColor)
-      .text((d: any) => {
-        // Show shorter names for better readability based on available space
-        const name = d.name;
-        const maxLength = innerWidth < 800 ? 15 : 20;
-        if (name.length > maxLength) {
-          return name.substring(0, maxLength - 3) + '...';
-        }
-        return name;
-      })
+    node
+      .on("mouseover", (event, d) => showTooltip(event, d.name, nodeValue(d)))
+      .on("mouseout", hideTooltip)
       .append("title")
-      .text((d: any) => d.name); // Full name on hover
+      .text((d) => `${d.name}: ${currency.format(nodeValue(d))}`);
 
-  }, [data, dimensions, isDarkMode]); // Re-render on theme change
+    return () => {
+      svg.on(".zoom", null);
+      hideTooltip();
+    };
+  }, [data, chartWidth, chartHeight, isDarkMode, theme.palette.background.paper, theme.typography.fontFamily]);
 
   // Zoom control handlers
   const handleZoomIn = () => {
     if (svgRef.current && zoomBehaviorRef.current) {
       const svg = d3.select(svgRef.current);
       svg.transition().duration(300).call(
-        zoomBehaviorRef.current.scaleBy as any, 
+        zoomBehaviorRef.current.scaleBy,
         1.3
       );
     }
@@ -292,7 +247,7 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
     if (svgRef.current && zoomBehaviorRef.current) {
       const svg = d3.select(svgRef.current);
       svg.transition().duration(300).call(
-        zoomBehaviorRef.current.scaleBy as any, 
+        zoomBehaviorRef.current.scaleBy,
         0.7
       );
     }
@@ -302,7 +257,7 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
     if (svgRef.current && zoomBehaviorRef.current) {
       const svg = d3.select(svgRef.current);
       svg.transition().duration(300).call(
-        zoomBehaviorRef.current.transform as any, 
+        zoomBehaviorRef.current.transform,
         zoomIdentity
       );
     }
@@ -313,8 +268,7 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
       ref={containerRef}
       sx={{ 
         width: '100%', 
-        height: '100%',
-        minHeight: '700px',
+        minWidth: 0,
         display: 'flex', 
         flexDirection: 'column',
         position: 'relative',
@@ -324,23 +278,21 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
       {/* Zoom Controls */}
       <Box
         sx={{
-          position: 'absolute',
-          bottom: 16,
-          left: 16,
-          zIndex: 10,
+          alignSelf: 'flex-end',
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
           gap: 1,
           backgroundColor: isDarkMode ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.95)',
           borderRadius: 1.5,
-          padding: '8px 12px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.15)'
+          padding: '2px 6px'
         }}
       >
+        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+          Drag to pan · Ctrl + scroll to zoom
+        </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <Tooltip title="Zoom Out" placement="right">
-            <IconButton size="small" onClick={handleZoomOut}>
+            <IconButton size="small" aria-label="Zoom out" onClick={handleZoomOut}>
               <ZoomOut fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -348,44 +300,26 @@ const SankeyDiagram: React.FC<SankeyDiagramProps> = ({
             {Math.round(currentZoom * 100)}%
           </Typography>
           <Tooltip title="Zoom In" placement="right">
-            <IconButton size="small" onClick={handleZoomIn}>
+            <IconButton size="small" aria-label="Zoom in" onClick={handleZoomIn}>
               <ZoomIn fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
         <Tooltip title="Reset View" placement="right">
-          <IconButton size="small" onClick={handleResetZoom}>
+          <IconButton size="small" aria-label="Reset view" onClick={handleResetZoom}>
             <CenterFocusStrong fontSize="small" />
           </IconButton>
         </Tooltip>
       </Box>
       
-      {/* Help text */}
-      <Typography 
-        variant="caption" 
-        sx={{ 
-          position: 'absolute', 
-          bottom: 16, 
-          right: 16, 
-          opacity: 0.5,
-          backgroundColor: isDarkMode ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.8)',
-          padding: '4px 12px',
-          borderRadius: 1,
-          fontSize: '0.75rem'
-        }}
-      >
-        Scroll to zoom • Drag to pan
-      </Typography>
-      
-      <svg 
-        ref={svgRef}
-        style={{ 
-          width: '100%', 
-          height: '100%',
-          flex: 1,
-          display: 'block'
-        }}
-      ></svg>
+      <Box sx={{ overflowX: 'auto' }}>
+        <svg
+          ref={svgRef}
+          role="img"
+          aria-label="Income and expenses Sankey diagram"
+          style={{ display: 'block', marginInline: 'auto' }}
+        />
+      </Box>
     </Box>
   );
 };
