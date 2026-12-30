@@ -247,9 +247,6 @@ export default function RealEstateTransactionDialog({ open, data, transaction, o
             onChange={(event) => setRepeatFrequency(event.target.value as RecurringFrequency | "")}
             disabled={retryOnly || !data.recurrenceAvailable}
             slotProps={{ select: { MenuProps: { disableScrollLock: true } } }}
-            helperText={data.recurrenceAvailable
-              ? "Due entries post when Real Estate opens."
-              : "Recurring entries are unavailable right now."}
           >
             <MenuItem value="">Does not repeat</MenuItem>
             <MenuItem value="DAILY">Daily</MenuItem>
