@@ -10,6 +10,7 @@ import {
   Alert,
   Snackbar,
   Paper,
+  Skeleton,
   InputAdornment,
   LinearProgress,
   Collapse,
@@ -1081,9 +1082,8 @@ const Planning = () => {
   }
 
   // A scenario can be selected before its saved amounts are available.
-  if (loading || (currentScenario && currentScenario !== loadedScenario)) {
-    return <PageLoading label="Loading planning" />;
-  }
+  const budgetPending = loading || currentScenario !== loadedScenario && currentScenario !== null;
+  const amountPlaceholder = <Skeleton width="55%" sx={{ mx: 'auto' }} />;
 
   const { totalIncome, totalExpenses, netAmount, budgetAllocationPercentage } = calculateTotals();
 
@@ -1097,6 +1097,7 @@ const Planning = () => {
               Planning
             </Typography>
             {/* Scenario Selector */}
+            {loading && !scenarios.length && <Skeleton variant="rounded" width={200} height={40} />}
             {scenarios.length > 0 && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <FormControl size="small" sx={{ minWidth: 200 }}>
@@ -1133,6 +1134,7 @@ const Planning = () => {
                 </FormControl>
                 <IconButton
                   size="small"
+                  disabled={budgetPending}
                   onClick={() => setShowScenarioManager(true)}
                   sx={{ color: 'text.secondary' }}
                 >
@@ -1142,7 +1144,7 @@ const Planning = () => {
             )}
             
             {/* Create First Scenario Button */}
-            {scenarios.length === 0 && (
+            {!loading && scenarios.length === 0 && (
               <Button
                 variant="outlined"
                 size="small"
@@ -1183,6 +1185,7 @@ const Planning = () => {
               color="primary"
               size="small"
               onClick={handleSaveAll}
+              disabled={budgetPending || !currentScenario}
             >
               Save
             </Button>
@@ -1190,8 +1193,7 @@ const Planning = () => {
         </Box>
       </div>
 
-      {/* Show budget editor only when there's an active scenario */}
-      {currentScenario ? (
+      {budgetPending || currentScenario ? (
         <>
           {/* Summary Section */}
           <Paper 
@@ -1199,17 +1201,17 @@ const Planning = () => {
             sx={{ 
               p: 2,
               mb: 3, 
-              cursor: 'pointer',
+              cursor: budgetPending ? 'default' : 'pointer',
               transition: 'box-shadow 0.2s ease',
-              '&:hover': { boxShadow: 2 }
+              '&:hover': { boxShadow: budgetPending ? undefined : 2 }
             }}
-            onClick={() => setShowPieChart(true)}
+            onClick={budgetPending ? undefined : () => setShowPieChart(true)}
           >
             <Box className="planning-summary-header">
               <Typography variant="subtitle1" sx={{ fontWeight: 'bold', color: 'text.secondary' }}>
                 {currentYear} {viewMode === 'monthly' ? 'Monthly' : viewMode === 'yearly' ? 'Annual' : 'Weekly'} Budget
               </Typography>
-              <IconButton size="small" sx={{ color: 'text.secondary' }}>
+              <IconButton size="small" disabled={budgetPending} sx={{ color: 'text.secondary' }}>
                 <PieChartIcon fontSize="small" />
               </IconButton>
             </Box>
@@ -1229,7 +1231,7 @@ const Planning = () => {
                   Income
                 </Typography>
                 <Typography variant="h6" sx={{ fontWeight: 'bold', color: theme.palette.custom.incomeText }}>
-                  ${totalIncome.toLocaleString()}
+                  {budgetPending ? amountPlaceholder : `$${totalIncome.toLocaleString()}`}
                 </Typography>
               </Paper>
               <Paper 
@@ -1246,7 +1248,7 @@ const Planning = () => {
                   Expenses
                 </Typography>
                 <Typography variant="h6" sx={{ fontWeight: 'bold', color: theme.palette.custom.expenseText }}>
-                  ${totalExpenses.toLocaleString()}
+                  {budgetPending ? amountPlaceholder : `$${totalExpenses.toLocaleString()}`}
                 </Typography>
               </Paper>
               <Paper 
@@ -1271,7 +1273,7 @@ const Planning = () => {
                     color: netAmount >= 0 ? theme.palette.custom.incomeText : theme.palette.custom.expenseText 
                   }}
                 >
-                  ${netAmount.toLocaleString()}
+                  {budgetPending ? amountPlaceholder : `$${netAmount.toLocaleString()}`}
                 </Typography>
               </Paper>
               <Paper 
@@ -1298,13 +1300,13 @@ const Planning = () => {
                         : 'text.primary'
                   }}
                 >
-                  {budgetAllocationPercentage.toFixed(1)}%
+                  {budgetPending ? amountPlaceholder : `${budgetAllocationPercentage.toFixed(1)}%`}
                 </Typography>
               </Paper>
             </Box>
 
             {/* Budget Allocation Progress */}
-            {totalIncome > 0 && (
+            {!budgetPending && totalIncome > 0 && (
               <Box className="planning-progress-container">
                 <LinearProgress
                   variant="determinate"
@@ -1326,7 +1328,13 @@ const Planning = () => {
               </Box>
             )}
           </Paper>
+        </>
+      ) : null}
 
+      {budgetPending ? (
+        <PageLoading label="Loading planning" />
+      ) : currentScenario ? (
+        <>
           {/* Income Categories */}
           {incomeParents.length > 0 || getStandaloneCategories('Income').length > 0 ?
             renderOrganizedCategories('Income', 'Income') :

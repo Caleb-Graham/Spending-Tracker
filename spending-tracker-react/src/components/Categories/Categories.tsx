@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../utils/auth';
 import {
   Typography,
+  CircularProgress,
   Button,
   Dialog,
   DialogTitle,
@@ -931,12 +932,9 @@ const Categories = () => {
     .filter(p => p.name !== 'Unassigned')
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  if (isLoading && !parentCategories.length) return <PageLoading label="Loading categories" />;
-
   return (
     <DndProvider backend={HTML5Backend}>
       <div className="categories-container">
-        {isLoading && <PageLoading label="Updating categories" />}
         <div className="categories-header">
           {/* Page Header - Simple */}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 3, mb: 3 }}>
@@ -946,6 +944,7 @@ const Categories = () => {
             <Button
               variant="contained"
               startIcon={<AddIcon />}
+              disabled={isLoading}
               onClick={() => openDialog('parent', 'create')}
               size="medium"
               sx={{ fontWeight: 500 }}
@@ -988,9 +987,13 @@ const Categories = () => {
               <ToggleButton value="Income">Income</ToggleButton>
             </ToggleButtonGroup>
 
-            <Typography variant="caption" sx={{ color: 'text.secondary', opacity: 0.5, ml: 1 }}>
-              {sortedParents.length} categories · {categoryMappings.filter(m => m.parentCategory !== 'Unassigned' && !m.isArchived).length} subcategories
-            </Typography>
+            {isLoading ? (
+              parentCategories.length > 0 && <CircularProgress size={18} aria-label="Updating categories" />
+            ) : (
+              <Typography variant="caption" sx={{ color: 'text.secondary', opacity: 0.5, ml: 1 }}>
+                {sortedParents.length} categories · {categoryMappings.filter(m => m.parentCategory !== 'Unassigned' && !m.isArchived).length} subcategories
+              </Typography>
+            )}
 
             <Box sx={{ flexGrow: 1 }} />
 
@@ -1039,6 +1042,7 @@ const Categories = () => {
 
         {/* Category Tree */}
         <Paper sx={{ overflow: 'hidden' }}>
+          {isLoading && !parentCategories.length && <PageLoading label="Loading categories" />}
           <List sx={{ py: 1 }}>
             {sortedParents.map(parent => (
               <DroppableParentAccordion

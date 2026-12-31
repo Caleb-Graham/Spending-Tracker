@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   Container,
   MenuItem,
   Paper,
@@ -68,6 +69,7 @@ function Tracker({ user }: { user: string }) {
   const paid = rows.reduce((sum, e) => sum + e.paid, 0);
   const returned = rows.reduce((sum, e) => sum + reimbursed(e), 0);
   const balance = rows.reduce((sum, e) => sum + available(e), 0);
+  const loadingReceipts = busy && !rows.length;
   const visible = rows
     .filter((e) => {
       const match = [
@@ -84,11 +86,9 @@ function Tracker({ user }: { user: string }) {
       return (
         match &&
         (filter === "All expenses" ||
-          (filter === "Missing receipt"
-            ? !e.receipt
-            : filter === "Fully withdrawn"
-              ? reimbursed(e) === e.paid
-              : available(e) > 0))
+          (filter === "Fully withdrawn"
+            ? reimbursed(e) === e.paid
+            : available(e) > 0))
       );
     })
     .sort((a, b) => b.service.localeCompare(a.service));
@@ -123,7 +123,6 @@ function Tracker({ user }: { user: string }) {
       setBusy(false);
     }
   }
-  if (busy && !rows.length) return <PageLoading label="Loading HSA receipts" />;
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -146,7 +145,7 @@ function Tracker({ user }: { user: string }) {
           </Box>
           <Button
             variant="contained"
-            startIcon={<Add />}
+            startIcon={busy && !loadingReceipts ? <CircularProgress size={18} aria-label="Loading receipt" /> : <Add />}
             disabled={busy}
             onClick={() => {
               setWithdrawals(false);
@@ -183,7 +182,7 @@ function Tracker({ user }: { user: string }) {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
+            gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" },
             gap: 2,
           }}
         >
@@ -191,11 +190,11 @@ function Tracker({ user }: { user: string }) {
             ["Available to reimburse", money(balance)],
             ["Total paid", money(paid)],
             ["Withdrawn", money(returned)],
-            ["Missing receipts", rows.filter((e) => !e.receipt).length],
           ].map(([label, value], i) => (
             <Box
               key={label}
               sx={{
+                gridColumn: { xs: i === 0 ? "1 / -1" : "auto", sm: "auto" },
                 p: { xs: 1.5, sm: 2.5 },
                 borderRadius: 2,
                 border: 1,
@@ -216,7 +215,7 @@ function Tracker({ user }: { user: string }) {
                 fontWeight={600}
                 sx={{ mt: 1, overflowWrap: "anywhere" }}
               >
-                {error ? "—" : value}
+                {loadingReceipts || error ? "—" : value}
               </Typography>
             </Box>
           ))}
@@ -242,19 +241,14 @@ function Tracker({ user }: { user: string }) {
               value={filter}
               onChange={(ev) => setFilter(ev.target.value)}
             >
-              {[
-                "All expenses",
-                "Available",
-                "Fully withdrawn",
-                "Missing receipt",
-              ].map((f) => (
+              {["All expenses", "Available", "Fully withdrawn"].map((f) => (
                 <MenuItem key={f} value={f}>
                   {f}
                 </MenuItem>
               ))}
             </TextField>
           </Stack>
-          {busy && <PageLoading label="Loading receipt" />}
+          {loadingReceipts && <PageLoading label="Loading HSA receipts" />}
           {visible.length ? (
             <TableContainer>
               <Table>

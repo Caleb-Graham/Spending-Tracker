@@ -1,5 +1,9 @@
-import LinearProgress from '@mui/material/LinearProgress';
+import { Box, CircularProgress } from '@mui/material';
 
 export default function PageLoading({ label = 'Loading page' }: { label?: string }) {
-  return <LinearProgress aria-label={label} sx={{ width: '100%' }} />;
+  return (
+    <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 240 }}>
+      <CircularProgress aria-label={label} />
+    </Box>
+  );
 }

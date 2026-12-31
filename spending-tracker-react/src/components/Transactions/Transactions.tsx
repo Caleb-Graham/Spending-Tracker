@@ -1,4 +1,3 @@
-import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../utils/auth';
 import { getTransactionsNeon, getAllCategoriesNeon, updateTransactionNeon, createTransactionNeon, createRecurringTransactionNeon, skipRecurringInstanceNeon, PostgrestClientFactory, type Transaction, type Category, type RecurringFrequency, getUserInfoBatch, type UserInfo } from '../../services';
@@ -1562,8 +1561,6 @@ const Transactions = () => {
       setIsCreating(false);
     }
   };
-
-  if (isLoading && !transactions.length) return <PageLoading label="Loading transactions" />;
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>

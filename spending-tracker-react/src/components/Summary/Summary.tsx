@@ -1,4 +1,3 @@
-import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../utils/auth';
 import { 
@@ -369,8 +368,6 @@ const Summary = () => {
 
     return { nodes, links };
   };
-
-  if (isLoading && !allCategories.length) return <PageLoading label="Loading summary" />;
 
   return (
     <div className="summary-container">

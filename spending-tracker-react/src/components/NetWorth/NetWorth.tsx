@@ -1,4 +1,3 @@
-import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../utils/auth';
 import {
@@ -862,8 +861,6 @@ const NetWorth: React.FC = () => {
     }
     return null;
   };
-
-  if (isLoading && !snapshots.length) return <PageLoading label="Loading net worth" />;
 
   return (
     <div className="networth-container">

@@ -74,6 +74,21 @@ test("Tools opens on hover, stays open over the menu and supports keyboard acces
   expect(screen.queryByRole("menu")).toBeNull();
 });
 
+test("the summary and filters focus on the amount available to reimburse", async () => {
+  render(<Hsa />);
+  await screen.findByText("Available to reimburse");
+  expect(screen.queryByText(/missing receipts?/i)).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "All expenses",
+    "Available",
+    "Fully withdrawn",
+  ]);
+  fireEvent.click(screen.getByRole("option", { name: "Available" }));
+  expect(screen.getByText("Clinic")).toBeTruthy();
+  expect(screen.queryByText("Attach")).toBeNull();
+});
+
 test("adding receipts is separate from tracking withdrawals and only attached receipts count", async () => {
   render(
     <ThemeProvider theme={createTheme({ palette: { mode: "dark" } })}>
