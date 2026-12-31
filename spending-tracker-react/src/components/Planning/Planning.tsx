@@ -1082,7 +1082,7 @@ const Planning = () => {
   }
 
   // A scenario can be selected before its saved amounts are available.
-  const budgetPending = loading || currentScenario !== loadedScenario && currentScenario !== null;
+  const budgetPending = loading || (currentScenario !== null && currentScenario !== loadedScenario);
   const amountPlaceholder = <Skeleton width="55%" sx={{ mx: 'auto' }} />;
 
   const { totalIncome, totalExpenses, netAmount, budgetAllocationPercentage } = calculateTotals();
@@ -1102,6 +1102,7 @@ const Planning = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <FormControl size="small" sx={{ minWidth: 200 }}>
                   <Select
+                    disabled={loading}
                     value={currentScenario?.scenarioId || ''}
                     onChange={(e) => {
                       const selectedScenario = scenarios.find(s => s.scenarioId === e.target.value);
@@ -1193,9 +1194,8 @@ const Planning = () => {
         </Box>
       </div>
 
-      {budgetPending || currentScenario ? (
-        <>
-          {/* Summary Section */}
+      {/* Summary Section */}
+      {(budgetPending || currentScenario) && (
           <Paper 
             className="planning-summary-section"
             sx={{ 
@@ -1328,8 +1328,7 @@ const Planning = () => {
               </Box>
             )}
           </Paper>
-        </>
-      ) : null}
+      )}
 
       {budgetPending ? (
         <PageLoading label="Loading planning" />

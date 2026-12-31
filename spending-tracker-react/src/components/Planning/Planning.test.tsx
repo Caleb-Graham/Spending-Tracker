@@ -35,16 +35,25 @@ function renderPlanning() {
   return render(<ThemeProvider><Planning /></ThemeProvider>);
 }
 
-test('only shows a bar until both scenarios and the selected budget resolve', async () => {
+test('keeps the planning layout visible while waiting for scenarios and saved amounts', async () => {
   let finish!: (rows: object[]) => void;
   budgets.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-  const { container } = renderPlanning();
-  expect(screen.getByRole('progressbar', { name: 'Loading planning' })).toBeTruthy();
-  expect(container.textContent).toBe('');
-  await waitFor(() => expect(budgets).toHaveBeenCalledWith('token', 7));
-  expect(container.textContent).toBe('');
-  await act(async () => finish([{ categoryId: 1, plannedAmount: 1200 }]));
+  renderPlanning();
+  expect(screen.getByRole('heading', { name: 'Planning' })).toBeTruthy();
   expect(screen.getByText(/Monthly Budget/)).toBeTruthy();
+  expect(screen.getByText('Allocated')).toBeTruthy();
+  expect(screen.queryByText(/Create a scenario/i)).toBeNull();
+  const spinner = screen.getByRole('progressbar', { name: 'Loading planning' });
+  const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  await waitFor(() => expect(budgets).toHaveBeenCalledWith('token', 7));
+  expect(screen.getByText('Home')).toBeTruthy();
+  expect(spinner.isConnected).toBe(true);
+  expect(screen.queryByText(/No income categories/)).toBeNull();
+  expect(screen.queryAllByText('$0')).toHaveLength(0);
+  expect(save.disabled).toBe(true);
+  await act(async () => finish([{ categoryId: 1, plannedAmount: 1200 }]));
+  expect(save.disabled).toBe(false);
   expect(screen.getAllByText('$100').length).toBeGreaterThan(0);
   expect(screen.queryByRole('progressbar', { name: 'Loading planning' })).toBeNull();
 });
@@ -64,5 +73,6 @@ test('failed budget requests have a retry action and never show an empty editor'
   expect(await screen.findByText('Failed to load this budget.')).toBeTruthy();
   expect(screen.queryByText('Save')).toBeNull();
   fireEvent.click(screen.getByText('Retry'));
-  expect(await screen.findByText(/Monthly Budget/)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole('progressbar', { name: 'Loading planning' })).toBeNull());
+  expect(screen.getByText('Home')).toBeTruthy();
 });

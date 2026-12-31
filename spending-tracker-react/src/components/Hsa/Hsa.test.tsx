@@ -76,7 +76,7 @@ test("Tools opens on hover, stays open over the menu and supports keyboard acces
 
 test("the summary and filters focus on the amount available to reimburse", async () => {
   render(<Hsa />);
-  await screen.findByText("Available to reimburse");
+  await screen.findByText("Attach");
   expect(screen.queryByText(/missing receipts?/i)).toBeNull();
   fireEvent.mouseDown(screen.getByRole("combobox"));
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
@@ -96,8 +96,11 @@ test("adding receipts is separate from tracking withdrawals and only attached re
     </ThemeProvider>,
   );
   expect(screen.getByRole("progressbar", { name: "Loading HSA receipts" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "HSA Receipts" })).toBeTruthy();
+  expect(screen.getByLabelText("Search provider, patient or description")).toBeTruthy();
+  expect(screen.queryByText("$0.00")).toBeNull();
   expect(screen.queryByText("No expenses yet")).toBeNull();
-  const card = (await screen.findByText("Available to reimburse")).parentElement!;
+  const card = screen.getByText("Available to reimburse").parentElement!;
   await within(card).findByText("$125.00");
   expect(getComputedStyle(card).backgroundColor).toBe("rgb(21, 45, 66)");
   expect(getComputedStyle(card).color).toBe("rgb(144, 202, 249)");
