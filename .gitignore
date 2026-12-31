@@ -65,3 +65,6 @@ yarn.lock
 
 # Local teardown for disposable databases
 /spending-tracker-react/database/migrations/real-estate.down.sql
+
+# Local Vercel project link and dev cache
+/.vercel/

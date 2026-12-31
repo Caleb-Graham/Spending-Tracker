@@ -12,22 +12,14 @@ vi.mock("@vercel/blob/client", () => ({
     onBeforeGenerateToken: (pathname: string, payload: string) => Promise<unknown>;
   }) => options.onBeforeGenerateToken(uploadCase.pathname, uploadCase.payload)),
 }));
-vi.mock("./_server", async () => {
-  const actual = await vi.importActual<typeof import("./_server")>("./_server");
-  return {
-    ...actual,
-    getAuthenticatedUserId: vi.fn(),
-    getDatabasePool: vi.fn(),
-    authorizeRealEstateTransaction: vi.fn(),
-  };
-});
+vi.mock("../../server/auth", () => ({ getAuthenticatedUserId: vi.fn() }));
+vi.mock("../../server/database", () => ({ getDatabasePool: vi.fn() }));
+vi.mock("../../server/real-estate/authorization", () => ({ authorizeRealEstateTransaction: vi.fn() }));
 
 import { del, head } from "@vercel/blob";
-import {
-  authorizeRealEstateTransaction,
-  getAuthenticatedUserId,
-  getDatabasePool,
-} from "./_server";
+import { getAuthenticatedUserId } from "../../server/auth";
+import { getDatabasePool } from "../../server/database";
+import { authorizeRealEstateTransaction } from "../../server/real-estate/authorization";
 import receiptHandler from "./receipt";
 import finalizeHandler from "./receipt-finalize";
 import uploadHandler from "./receipt-upload";

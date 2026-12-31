@@ -1,14 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import {
-  authorizeRealEstateTransaction,
-  getAuthenticatedUserId,
-  getDatabasePool,
-  isSameOriginRequest,
-  receiptPathPrefix,
-  REAL_ESTATE_RECEIPT_MAX_BYTES,
-  REAL_ESTATE_RECEIPT_TYPES,
-} from "./_server.js";
+import { getAuthenticatedUserId } from "../../server/auth.js";
+import { getDatabasePool } from "../../server/database.js";
+import { isSameOriginRequest } from "../../server/request.js";
+import { authorizeRealEstateTransaction } from "../../server/real-estate/authorization.js";
+import { receiptPathPrefix, REAL_ESTATE_RECEIPT_MAX_BYTES, REAL_ESTATE_RECEIPT_TYPES } from "../../shared/realEstateReceipts.js";
 
 interface ReceiptClientPayload {
   accountId: number;

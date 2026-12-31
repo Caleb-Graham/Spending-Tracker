@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { getHexclaveConfig } from "../../server/auth.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 // API endpoint to look up user info by userId
@@ -19,10 +20,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: "Missing userId parameter" });
   }
 
-  const projectId = process.env.VITE_HEXCLAVE_PROJECT_ID;
-  const secretKey = process.env.HEXCLAVE_SECRET_KEY;
-
-  if (!projectId || !secretKey) {
+  let config: ReturnType<typeof getHexclaveConfig>;
+  try {
+    config = getHexclaveConfig();
+  } catch {
     console.error("[API] Missing Hexclave configuration");
     return res.status(500).json({ error: "Server configuration error" });
   }
@@ -34,8 +35,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       {
         method: "GET",
         headers: {
-          "x-hexclave-project-id": projectId,
-          "x-hexclave-secret-server-key": secretKey,
+          "x-hexclave-project-id": config.projectId,
+          "x-hexclave-secret-server-key": config.secretServerKey,
           "x-hexclave-access-type": "server",
           "Content-Type": "application/json",
         },

@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getAuthenticatedUserId, getDatabasePool, isSameOriginRequest, parsePositiveInt } from "./_server.js";
+import { getAuthenticatedUserId } from "../../server/auth.js";
+import { getDatabasePool } from "../../server/database.js";
+import { isSameOriginRequest, parsePositiveInt } from "../../server/request.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });

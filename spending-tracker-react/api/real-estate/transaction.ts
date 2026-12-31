@@ -1,12 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { del } from "@vercel/blob";
-import {
-  authorizeRealEstateTransaction,
-  getAuthenticatedUserId,
-  getDatabasePool,
-  isSameOriginRequest,
-  parsePositiveInt,
-} from "./_server.js";
+import { getAuthenticatedUserId } from "../../server/auth.js";
+import { getDatabasePool } from "../../server/database.js";
+import { isSameOriginRequest, parsePositiveInt } from "../../server/request.js";
+import { authorizeRealEstateTransaction } from "../../server/real-estate/authorization.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "DELETE") return res.status(405).json({ error: "Method not allowed" });

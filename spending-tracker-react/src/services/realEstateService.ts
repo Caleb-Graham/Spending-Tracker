@@ -1,7 +1,8 @@
 import type { PutBlobResult } from "@vercel/blob";
 import { upload } from "@vercel/blob/client";
 import { PostgrestClientFactory } from "./postgrestClientFactory";
-import { hexclaveApp } from "../utils/auth";
+import { authorizedFetch } from "./authorizedFetch";
+import { receiptPathPrefix, REAL_ESTATE_RECEIPT_MAX_BYTES, REAL_ESTATE_RECEIPT_TYPES } from "../../shared/realEstateReceipts";
 import type { RecurringFrequency } from "./recurringTransactionService";
 
 export type RealEstateTransactionType = "income" | "expense";
@@ -105,13 +106,6 @@ export const REAL_ESTATE_STARTER_CATEGORIES: ReadonlyArray<{
   { name: "Other Expense", type: "expense" },
 ];
 
-export const REAL_ESTATE_RECEIPT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/pdf",
-] as const;
-export const REAL_ESTATE_RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
 export const REAL_ESTATE_RECEIPT_MAX_FILES = 5;
 
 interface RealEstatePropertyRow {
@@ -446,13 +440,6 @@ export async function updateRealEstateTransaction(
   throwIfError(error, "Failed to update real estate transaction");
 }
 
-async function authorizedFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const authorization = await hexclaveApp.getAuthorizationHeader();
-  const headers = new Headers(init.headers);
-  if (authorization) headers.set("Authorization", authorization);
-  return fetch(url, { ...init, headers });
-}
-
 export async function deleteRealEstateTransaction(id: number): Promise<string | null> {
   const response = await authorizedFetch(`/api/real-estate/transaction?transactionId=${id}`, { method: "DELETE" });
   if (!response.ok) throw new Error((await response.json()).error || "Failed to delete real estate transaction");
@@ -480,7 +467,7 @@ export async function uploadRealEstateReceipt(
   file: File,
 ): Promise<RealEstateReceipt> {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-  const pathname = `real-estate-receipts/${transaction.accountId}/${transaction.realEstateTransactionId}/${safeName}`;
+  const pathname = `${receiptPathPrefix(transaction.accountId, transaction.realEstateTransactionId)}${safeName}`;
   const clientPayload = JSON.stringify({
     accountId: transaction.accountId,
     transactionId: transaction.realEstateTransactionId,

@@ -23,13 +23,15 @@
     "d3-zoom": "^3.0.0",
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.3",
+    "idb": "^7.1.1",
     "pg": "^8.16.3",
     "react": "^19.2.3",
     "react-dnd": "^16.0.1",
     "react-dnd-html5-backend": "^16.0.1",
     "react-dom": "^19.2.3",
     "react-router-dom": "^7.18.2",
-    "recharts": "^3.1.0"
+    "recharts": "^3.1.0",
+    "zod": "^4.1.11"
   },
   "scripts": {
     "dev": "vite",
@@ -53,6 +55,7 @@
     "@types/react-dom": "^19.1.6",
     "@vercel/node": "^5.5.15",
     "@vitejs/plugin-react": "^6.1.0",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^26.1.0",
     "typescript": "^5.8.3",
     "vercel": "^65.2.0",

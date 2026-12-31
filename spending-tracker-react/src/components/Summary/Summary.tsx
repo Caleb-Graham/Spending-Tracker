@@ -380,7 +380,15 @@ const Summary = () => {
 
       {/* Error Display */}
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => loadCategorySummary(startDate || undefined, endDate || undefined)}>
+              Retry
+            </Button>
+          }
+        >
           {error}
         </Alert>
       )}
@@ -460,7 +468,7 @@ const Summary = () => {
 
           {/* Right: Expand all - only when in Data view and there are collapsible rows */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            {displayView === 'data' && groupByParent(viewMode === 'expenses' ? detailedCategorySummary.expenses : detailedCategorySummary.income).some(item => item.children && item.children.length > 0) && (
+            {!error && displayView === 'data' && groupByParent(viewMode === 'expenses' ? detailedCategorySummary.expenses : detailedCategorySummary.income).some(item => item.children && item.children.length > 0) && (
               <Button
                 onClick={() => {
                   const data = viewMode === 'expenses' ? detailedCategorySummary.expenses : detailedCategorySummary.income;
@@ -495,7 +503,7 @@ const Summary = () => {
       </div>
 
       {/* Income and Expense Table with Toggle */}
-      {displayView === 'data' && (
+      {!error && displayView === 'data' && (
         <Paper sx={{ overflow: 'hidden', borderRadius: 1 }}>
           <TableContainer>
             <Table className="category-table" size="small">
@@ -608,7 +616,7 @@ const Summary = () => {
       )}
 
       {/* Pie Chart Section */}
-      {displayView === 'pie' && (
+      {!error && displayView === 'pie' && (
       <Box sx={{ mt: 2 }}>
         <Paper sx={{ p: 3, overflow: 'hidden', borderRadius: 1 }}>
           {isLoading ? (
@@ -671,7 +679,7 @@ const Summary = () => {
       )}
 
       {/* Sankey Diagram Section */}
-      {displayView === 'sankey' && (
+      {!error && displayView === 'sankey' && (
       <Box sx={{ mt: 2 }}>
         <Paper sx={{ py: 2, px: 1, overflow: 'hidden', borderRadius: 1 }}>
           {isLoading ? (

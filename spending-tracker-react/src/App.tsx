@@ -11,6 +11,7 @@ import Planning from './components/Planning/Planning';
 import { hexclaveApp, useAuth } from './utils/auth';
 import { ThemeProvider } from './context/ThemeContext';
 
+const Hsa = lazy(() => import('./components/Hsa/Hsa'));
 const RealEstate = lazy(() => import('./components/RealEstate/RealEstate'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -43,6 +44,7 @@ function AppRoutes() {
           <Route path="/spending" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
           <Route path="/categories" element={<ProtectedRoute><Categories /></ProtectedRoute>} />
           <Route path="/networth" element={<ProtectedRoute><NetWorth /></ProtectedRoute>} />
+          <Route path="/hsa" element={<ProtectedRoute><Hsa /></ProtectedRoute>} />
           <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />
           <Route path="/real-estate/*" element={<ProtectedRoute><RealEstate /></ProtectedRoute>} />
           <Route path="/handler/*" element={<AuthHandler />} />

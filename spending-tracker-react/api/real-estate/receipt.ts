@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { del, get } from "@vercel/blob";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { getAuthenticatedUserId, getDatabasePool, isSameOriginRequest, parsePositiveInt } from "./_server.js";
+import { del } from "@vercel/blob";
+import { sendPrivateBlob } from "../../server/privateBlob.js";
+import { getAuthenticatedUserId } from "../../server/auth.js";
+import { getDatabasePool } from "../../server/database.js";
+import { isSameOriginRequest, parsePositiveInt } from "../../server/request.js";
 
 async function findReceipt(receiptId: number, userId: string) {
   const result = await getDatabasePool().query(
@@ -27,18 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!receipt) return res.status(404).json({ error: "Receipt not found" });
 
     if (req.method === "GET") {
-      const result = await get(receipt.BlobPathname, {
-        access: "private",
-        ifNoneMatch: req.headers["if-none-match"],
-      });
-      if (!result) return res.status(404).json({ error: "Receipt file not found" });
-      if (result.statusCode === 304) return res.status(304).end();
-      res.setHeader("Content-Type", result.blob.contentType);
-      res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(receipt.OriginalFileName)}`);
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("ETag", result.blob.etag);
-      res.setHeader("Cache-Control", "private, no-cache");
-      await pipeline(Readable.fromWeb(result.stream as any), res);
+      await sendPrivateBlob(req, res, receipt.BlobPathname, receipt.OriginalFileName, "inline");
       return;
     }
 
