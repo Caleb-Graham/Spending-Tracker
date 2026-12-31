@@ -6,7 +6,8 @@ import {
   Button,
   CircularProgress,
   Container,
-  MenuItem,
+  Tabs,
+  Tab,
   Paper,
   Stack,
   Table,
@@ -34,6 +35,11 @@ import {
   downloadHsaFile,
 } from "../../services/hsaService";
 import Editor from "./Editor";
+import WithdrawalDialog from "./WithdrawalDialog";
+import {
+  withdrawalHistory,
+  type WithdrawalCommand,
+} from "../../../shared/hsaWithdrawals";
 
 export default function Hsa() {
   const { user } = useAuth();
@@ -46,9 +52,9 @@ function Tracker({ user }: { user: string }) {
   const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   const [edit, setEdit] = useState<Expense>();
-  const [withdrawals, setWithdrawals] = useState(false);
+  const [logging, setLogging] = useState(false);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All expenses");
+  const [view, setView] = useState<"receipts" | "withdrawals">("receipts");
   useEffect(() => {
     let active = true;
     store
@@ -66,13 +72,14 @@ function Tracker({ user }: { user: string }) {
       active = false;
     };
   }, [store]);
+  const history = withdrawalHistory(rows);
   const paid = rows.reduce((sum, e) => sum + e.paid, 0);
   const returned = rows.reduce((sum, e) => sum + reimbursed(e), 0);
   const balance = rows.reduce((sum, e) => sum + available(e), 0);
   const loadingReceipts = busy && !rows.length;
   const visible = rows
     .filter((e) => {
-      const match = [
+      return [
         e.provider,
         e.patient,
         e.description,
@@ -83,25 +90,55 @@ function Tracker({ user }: { user: string }) {
         .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase().trim());
-      return (
-        match &&
-        (filter === "All expenses" ||
-          (filter === "Fully withdrawn"
-            ? reimbursed(e) === e.paid
-            : available(e) > 0))
-      );
     })
     .sort((a, b) => b.service.localeCompare(a.service));
+  async function withdraw(command: WithdrawalCommand) {
+    const result = await store.withdraw(command);
+    setRows(result.rows);
+    setWarning(
+      result.cleanupWarning
+        ? "The withdrawal was removed but its proof could not be deleted from storage."
+        : "",
+    );
+  }
+  async function removeWithdrawal(
+    id: string,
+    amount: number,
+    hasProof: boolean,
+  ) {
+    if (
+      !window.confirm(
+        "Remove the " +
+          money(amount) +
+          " withdrawal" +
+          (hasProof ? " and its proof file" : "") +
+          " from your history?",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await withdraw({ action: "remove", id });
+    } catch (err) {
+      setWarning(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function open(
     id: string,
-    mode: "expense" | "withdrawals" | "download",
+    mode: "expense" | "download",
+    proofIndex?: number,
   ) {
     setBusy(true);
     setError("");
     try {
       const expense = await store.get(id);
       if (mode === "download") {
-        const file = expense.receipt;
+        const file =
+          proofIndex === undefined
+            ? expense.receipt
+            : expense.reimbursements[proofIndex]?.proof;
         if (!file)
           throw new Error(
             "This receipt has changed. Reload to see the latest version.",
@@ -114,7 +151,6 @@ function Tracker({ user }: { user: string }) {
           link.click();
         }
       } else {
-        setWithdrawals(mode === "withdrawals");
         setEdit(expense);
       }
     } catch (err) {
@@ -143,29 +179,43 @@ function Tracker({ user }: { user: string }) {
               later.
             </Typography>
           </Box>
-          <Button
-            variant="contained"
-            startIcon={busy && !loadingReceipts ? <CircularProgress size={18} aria-label="Loading receipt" /> : <Add />}
-            disabled={busy}
-            onClick={() => {
-              setWithdrawals(false);
-              setEdit({
-                id: crypto.randomUUID(),
-                version: 0,
-                patient: "",
-                provider: "",
-                service: "",
-                payment: "",
-                paid: 0,
-                receipt: null,
-                notes: "",
-                description: "",
-                reimbursements: [],
-              });
-            }}
-          >
-            Add receipt
-          </Button>
+          <Stack direction="row" gap={1.5} flexWrap="wrap">
+            <Button
+              variant="outlined"
+              disabled={busy || balance <= 0}
+              onClick={() => setLogging(true)}
+            >
+              Log withdrawal
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={
+                busy && !loadingReceipts ? (
+                  <CircularProgress size={18} aria-label="Loading receipt" />
+                ) : (
+                  <Add />
+                )
+              }
+              disabled={busy}
+              onClick={() => {
+                setEdit({
+                  id: crypto.randomUUID(),
+                  version: 0,
+                  patient: "",
+                  provider: "",
+                  service: "",
+                  payment: "",
+                  paid: 0,
+                  receipt: null,
+                  notes: "",
+                  description: "",
+                  reimbursements: [],
+                });
+              }}
+            >
+              Add receipt
+            </Button>
+          </Stack>
         </Stack>
         {warning && (
           <Alert severity="warning" onClose={() => setWarning("")}>
@@ -220,157 +270,186 @@ function Tracker({ user }: { user: string }) {
             </Box>
           ))}
         </Box>
-        <Typography variant="body2" color="text.secondary">
-          Only expenses with receipts count toward the available amount. Each
-          logged withdrawal reduces it.
-        </Typography>
         <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2} p={2}>
-            <TextField
-              size="small"
-              fullWidth
-              label="Search provider, patient or description"
-              value={search}
-              onChange={(ev) => setSearch(ev.target.value)}
-            />
-            <TextField
-              select
-              label="Show"
-              size="small"
-              sx={{ minWidth: 200 }}
-              value={filter}
-              onChange={(ev) => setFilter(ev.target.value)}
-            >
-              {["All expenses", "Available", "Fully withdrawn"].map((f) => (
-                <MenuItem key={f} value={f}>
-                  {f}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-          {loadingReceipts && <PageLoading label="Loading HSA receipts" />}
-          {visible.length ? (
-            <TableContainer>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    {[
-                      "Provider / patient",
-                      "Service date",
-                      "Paid",
-                      "Withdrawn",
-                      "Available",
-                      "Receipt",
-                      "",
-                    ].map((h, i) => (
-                      <TableCell
-                        key={h}
-                        align={i >= 2 && i <= 4 ? "right" : "left"}
-                      >
-                        {h}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {visible.map((e) => (
-                    <TableRow hover key={e.id}>
-                      <TableCell
-                        sx={{ maxWidth: 300, overflowWrap: "anywhere" }}
-                      >
-                        <strong>{e.provider}</strong>
-                        <Typography variant="body2" color="text.secondary">
-                          {e.patient}
-                          {e.description ? " · " + e.description : ""}
-                        </Typography>
-                      </TableCell>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {new Date(e.service + "T00:00:00").toLocaleDateString(
-                          "en-US",
-                        )}
-                      </TableCell>
-                      <TableCell align="right">{money(e.paid)}</TableCell>
-                      <TableCell align="right">
-                        {money(reimbursed(e))}
-                      </TableCell>
-                      <TableCell align="right">
-                        <strong>{e.receipt ? money(available(e)) : "—"}</strong>
-                      </TableCell>
-                      <TableCell>
-                        {e.receipt ? (
-                          <Button
-                            size="small"
-                            startIcon={<Download />}
-                            disabled={busy}
-                            onClick={() => open(e.id, "download")}
-                          >
-                            Download
-                          </Button>
-                        ) : (
-                          <Button
-                            size="small"
-                            color="warning"
-                            disabled={busy}
-                            onClick={() => open(e.id, "expense")}
-                          >
-                            Attach
-                          </Button>
-                        )}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Stack
-                          direction="row"
-                          justifyContent="flex-end"
-                          spacing={1}
-                        >
-                          <Button
-                            disabled={busy}
-                            onClick={() => open(e.id, "expense")}
-                          >
-                            Edit
-                          </Button>
-                          {(e.receipt || e.reimbursements.length > 0) && (
+          <Tabs
+            value={view}
+            onChange={(_, next) => setView(next)}
+            aria-label="HSA activity"
+            sx={{ borderBottom: 1, borderColor: "divider" }}
+          >
+            <Tab value="receipts" label="Receipts" />
+            <Tab value="withdrawals" label="Withdrawals" />
+          </Tabs>
+          {view === "withdrawals" ? (
+            loadingReceipts ? (
+              <PageLoading label="Loading withdrawals" />
+            ) : history.length ? (
+              <TableContainer>
+                <Table aria-label="Withdrawal history">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Withdrawal date</TableCell>
+                      <TableCell align="right">Amount</TableCell>
+                      <TableCell align="right">Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {history.map(({ id, amount, date, proof }) => (
+                      <TableRow key={id}>
+                        <TableCell>
+                          {new Date(date + "T00:00:00").toLocaleDateString(
+                            "en-US",
+                          )}
+                        </TableCell>
+                        <TableCell align="right">{money(amount)}</TableCell>
+                        <TableCell align="right">
+                          {proof && (
                             <Button
-                              variant="outlined"
-                              size="small"
-                              sx={{ whiteSpace: "nowrap" }}
                               disabled={busy}
-                              onClick={() => open(e.id, "withdrawals")}
+                              onClick={() =>
+                                open(proof.expenseId, "download", proof.index)
+                              }
                             >
-                              {e.reimbursements.length
-                                ? "Withdrawals"
-                                : "Log withdrawal"}
+                              Download proof
                             </Button>
                           )}
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          ) : (
-            !busy &&
-            !error && (
-              <Box textAlign="center" sx={{ py: 7, px: 2 }}>
-                <ReceiptLong color="primary" sx={{ fontSize: 44, mb: 1 }} />
-                <Typography variant="h6">
-                  {rows.length ? "No matching expenses" : "No expenses yet"}
+                          <Button
+                            color="error"
+                            disabled={busy}
+                            onClick={() =>
+                              removeWithdrawal(id, amount, !!proof)
+                            }
+                          >
+                            Remove
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            ) : (
+              !error && (
+                <Typography
+                  color="text.secondary"
+                  sx={{ py: 6, textAlign: "center" }}
+                >
+                  No withdrawals logged yet.
                 </Typography>
-                <Typography color="text.secondary">
-                  {rows.length
-                    ? "Try another search or filter."
-                    : "Attach your first receipt to start tracking your available amount."}
-                </Typography>
-              </Box>
+              )
             )
+          ) : (
+            <>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2} p={2}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Search provider, patient or description"
+                  value={search}
+                  onChange={(ev) => setSearch(ev.target.value)}
+                />
+              </Stack>
+              {loadingReceipts && <PageLoading label="Loading HSA receipts" />}
+              {visible.length ? (
+                <TableContainer>
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        {[
+                          "Provider / patient",
+                          "Service date",
+                          "Paid",
+                          "Receipt",
+                          "",
+                        ].map((h, i) => (
+                          <TableCell key={h} align={i === 2 ? "right" : "left"}>
+                            {h}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {visible.map((e) => (
+                        <TableRow hover key={e.id}>
+                          <TableCell
+                            sx={{ maxWidth: 300, overflowWrap: "anywhere" }}
+                          >
+                            <strong>{e.provider}</strong>
+                            <Typography variant="body2" color="text.secondary">
+                              {e.patient}
+                              {e.description ? " · " + e.description : ""}
+                            </Typography>
+                          </TableCell>
+                          <TableCell sx={{ whiteSpace: "nowrap" }}>
+                            {new Date(
+                              e.service + "T00:00:00",
+                            ).toLocaleDateString("en-US")}
+                          </TableCell>
+                          <TableCell align="right">{money(e.paid)}</TableCell>
+                          <TableCell>
+                            {e.receipt ? (
+                              <Button
+                                size="small"
+                                startIcon={<Download />}
+                                disabled={busy}
+                                onClick={() => open(e.id, "download")}
+                              >
+                                Download
+                              </Button>
+                            ) : (
+                              <Button
+                                size="small"
+                                color="warning"
+                                disabled={busy}
+                                onClick={() => open(e.id, "expense")}
+                              >
+                                Attach
+                              </Button>
+                            )}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              disabled={busy}
+                              onClick={() => open(e.id, "expense")}
+                            >
+                              Edit
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              ) : (
+                !busy &&
+                !error && (
+                  <Box textAlign="center" sx={{ py: 7, px: 2 }}>
+                    <ReceiptLong color="primary" sx={{ fontSize: 44, mb: 1 }} />
+                    <Typography variant="h6">
+                      {rows.length ? "No matching receipts" : "No receipts yet"}
+                    </Typography>
+                    <Typography color="text.secondary">
+                      {rows.length
+                        ? "Try another search."
+                        : "Attach your first receipt to start tracking your available amount."}
+                    </Typography>
+                  </Box>
+                )
+              )}
+            </>
           )}
         </Paper>
       </Stack>
+      {logging && (
+        <WithdrawalDialog
+          balance={balance}
+          close={() => setLogging(false)}
+          save={withdraw}
+        />
+      )}
       {edit && (
         <Editor
           initial={edit}
-          withdrawals={withdrawals}
           close={() => setEdit(undefined)}
           save={async (e, remove) => {
             const message = await store.write(e, remove);

@@ -1,9 +1,13 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import handler from "./hsa";
-const { query, auth } = vi.hoisted(() => ({ query: vi.fn(), auth: vi.fn() }));
+const { query, auth, connect } = vi.hoisted(() => ({
+  query: vi.fn(),
+  auth: vi.fn(),
+  connect: vi.fn(),
+}));
 vi.mock("../server/auth.js", () => ({ getAuthenticatedUserId: auth }));
 vi.mock("../server/database.js", () => ({
-  getDatabasePool: () => ({ query }),
+  getDatabasePool: () => ({ query, connect }),
 }));
 import { del, get, put } from "@vercel/blob";
 vi.mock("@vercel/blob", () => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }));
@@ -72,30 +76,104 @@ const expense = {
 };
 const ref = { name: pdf.name, fileId: crypto.randomUUID(), size: 5 };
 const documents = { receipt: ref, proofs: [] };
-const current = { rows: [{ documents }], rowCount: 1 };
+const record = {
+  details: { ...expense, receipt: true },
+  version: 1,
+  documents,
+};
+const current = { rows: [record], rowCount: 1 };
 
-test("stores files privately, keeping only references in Neon", async () => {
+test("stores receipts privately and only references in Neon", async () => {
   query.mockResolvedValue({ rowCount: 1 });
-  const res = await run("PUT", {
-    ...expense,
-    reimbursements: [{ date: expense.payment, amount: 100, proof: pdf }],
-  });
+  const res = await run("PUT", expense);
   expect(res.status).toHaveBeenCalledWith(204);
-  expect(put).toHaveBeenCalledTimes(2);
   const [, args] = query.mock.calls[0];
   expect(JSON.stringify(args)).not.toContain("base64");
-  expect(args[3].receipt.fileId).not.toBe(args[3].proofs[0].fileId);
-  for (const f of [args[3].receipt, args[3].proofs[0]]) {
-    expect(put).toHaveBeenCalledWith(
-      "hsa/" + f.fileId,
-      Buffer.from("%PDF-"),
-      expect.objectContaining({
-        access: "private",
-        contentType: "application/pdf",
-      }),
-    );
-  }
+  expect(put).toHaveBeenCalledWith(
+    "hsa/" + args[3].receipt.fileId,
+    Buffer.from("%PDF-"),
+    expect.objectContaining({
+      access: "private",
+      contentType: "application/pdf",
+    }),
+  );
 });
+
+test("receipt writes cannot add or erase withdrawal entries", async () => {
+  const r = { date: expense.payment, amount: 100, proof: null };
+  expect(
+    (await run("PUT", { ...expense, reimbursements: [r] })).status,
+  ).toHaveBeenCalledWith(400);
+  query.mockResolvedValue({
+    rows: [{ ...record, details: { ...record.details, reimbursements: [r] } }],
+  });
+  expect(
+    (await run("PUT", { ...expense, version: 1, receipt: ref })).status,
+  ).toHaveBeenCalledWith(409);
+  expect(put).not.toHaveBeenCalled();
+});
+
+const command = {
+  action: "log",
+  id: crypto.randomUUID(),
+  amount: 2000,
+  date: "2026-03-03",
+};
+const second = {
+  ...record,
+  details: {
+    ...record.details,
+    id: crypto.randomUUID(),
+    payment: "2026-02-02",
+  },
+};
+test("one pooled withdrawal locks only this owner and commits both portions together", async () => {
+  const release = vi.fn();
+  connect.mockResolvedValue({ query, release });
+  query.mockResolvedValue({ rows: [second, record], rowCount: 1 });
+  const res = await run("POST", command);
+  expect(query).toHaveBeenNthCalledWith(
+    2,
+    expect.stringMatching(/owner_id=\$1.*FOR UPDATE/),
+    ["session-user"],
+  );
+  expect(query.mock.calls[2][1][2].reimbursements[0]).toMatchObject({
+    amount: 1234,
+    withdrawalId: command.id,
+  });
+  expect(query.mock.calls[3][1][2].reimbursements[0]).toMatchObject({
+    amount: 766,
+    withdrawalId: command.id,
+  });
+  expect(query).toHaveBeenLastCalledWith("COMMIT");
+  expect(release).toHaveBeenCalled();
+  expect(res.json).toHaveBeenCalledWith(
+    expect.objectContaining({ rows: expect.any(Array) }),
+  );
+  expect(put).not.toHaveBeenCalled();
+  expect(del).not.toHaveBeenCalled();
+});
+test("an interrupted multi-receipt save rolls back all allocations", async () => {
+  connect.mockResolvedValue({ query, release: vi.fn() });
+  query
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ rows: [record, second] })
+    .mockResolvedValueOnce({ rowCount: 1 })
+    .mockRejectedValueOnce(new Error("failure"));
+  expect((await run("POST", command)).status).toHaveBeenCalledWith(500);
+  expect(query).toHaveBeenLastCalledWith("ROLLBACK");
+});
+test("overdrafts roll back and a receipt selector is never accepted", async () => {
+  expect(
+    (await run("POST", { ...command, receiptId: id })).status,
+  ).toHaveBeenCalledWith(400);
+  expect(connect).not.toHaveBeenCalled();
+  connect.mockResolvedValue({ query, release: vi.fn() });
+  query.mockResolvedValue(current);
+  expect((await run("POST", command)).status).toHaveBeenCalledWith(422);
+  expect(query).toHaveBeenLastCalledWith("ROLLBACK");
+});
+
 test("rejects foreign references on edits and downloads before accessing Blob", async () => {
   query.mockResolvedValue(current);
   const fileId = crypto.randomUUID();

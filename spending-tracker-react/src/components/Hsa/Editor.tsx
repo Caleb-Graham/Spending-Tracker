@@ -18,7 +18,7 @@ import {
   Proof,
   schema,
   toCents,
-  money,
+  reimbursed,
 } from "../../../shared/hsaExpense";
 
 function Attachment({
@@ -121,32 +121,19 @@ const grid = {
 };
 export default function Editor({
   initial,
-  withdrawals,
   close,
   save,
 }: {
   initial: Expense;
-  withdrawals: boolean;
   close: () => void;
   save: (e: Expense, remove: boolean) => Promise<void>;
 }) {
   const [e, set] = useState(initial);
   const [paid, setPaid] = useState(dollars(e.paid));
-  const [items, setItems] = useState(() => {
-    const existing = initial.reimbursements.map((r) => ({
-      ...r,
-      amount: dollars(r.amount),
-    }));
-    if (withdrawals && !existing.length)
-      existing.push({ date: "", amount: "", proof: null });
-    return existing;
-  });
   const [error, setError] = useState("");
   const [files, setFiles] = useState(0);
   const pending = (delta: number) => setFiles((n) => n + delta);
   const [busy, setBusy] = useState(false);
-  const remaining =
-    toCents(paid) - items.reduce((sum, r) => sum + toCents(r.amount), 0);
   const field = (
     key:
       | "service"
@@ -175,24 +162,20 @@ export default function Editor({
   );
   async function submit(remove = false) {
     if (files || busy) return;
+    if (remove && !window.confirm("Delete this receipt and its file?")) return;
+    const result = schema.safeParse({ ...e, paid: toCents(paid) });
     if (
-      remove &&
-      !window.confirm(
-        "Delete this expense and all its files and reimbursements?",
-      )
-    )
+      !remove &&
+      e.reimbursements.length &&
+      (!e.receipt ||
+        toCents(paid) < reimbursed(e) ||
+        e.reimbursements.some((r) => r.date < e.payment || r.date < e.service))
+    ) {
+      setError("This change would invalidate a logged withdrawal.");
       return;
-    const result = schema.safeParse({
-      ...e,
-      paid: toCents(paid),
-      reimbursements: items.map((r) => ({ ...r, amount: toCents(r.amount) })),
-    });
+    }
     if (!remove && !result.success) {
-      setError(
-        remaining < 0
-          ? "Withdrawals exceed the amount paid."
-          : result.error.issues[0].message,
-      );
+      setError(result.error.issues[0].message);
       return;
     }
     setBusy(true);
@@ -221,13 +204,7 @@ export default function Editor({
       }}
     >
       <DialogTitle>
-        {withdrawals
-          ? initial.reimbursements.length
-            ? "Withdrawals"
-            : "Log withdrawal"
-          : initial.version
-            ? "Edit receipt"
-            : "Add receipt"}
+        {initial.version ? "Edit receipt" : "Add receipt"}
       </DialogTitle>
       <Box
         component="form"
@@ -238,134 +215,38 @@ export default function Editor({
         sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
       >
         <DialogContent dividers>
-          {!withdrawals ? (
-            <Stack spacing={2.25} pt={1}>
-              <Box sx={grid}>
-                {field("provider", "Provider")}
-                {field("patient", "Patient")}
-                {field("service", "Service date", "date")}
-                {field("payment", "Payment date", "date")}
-              </Box>
-              {field("description", "Description")}
-              <Box sx={{ ...grid, alignItems: "center" }}>
-                <TextField
-                  {...amountProps}
-                  label="Amount paid ($)"
-                  value={paid}
-                  onChange={(ev) => setPaid(ev.target.value)}
-                />
-                <Attachment
-                  expenseId={initial.id}
-                  pending={pending}
-                  label="Attach receipt"
-                  value={e.receipt}
-                  change={(receipt) => set((prev) => ({ ...prev, receipt }))}
-                />
-              </Box>
-              <Typography variant="caption" color="text.secondary">
-                PDF, JPG or PNG · 3 MB combined per expense
-              </Typography>
-              {field("notes", "Notes")}
-            </Stack>
-          ) : (
-            <Stack spacing={2.25} pt={1}>
-              <Typography variant="body2" color="text.secondary">
-                Record money you already took out of your HSA for this receipt.
-                This does not transfer funds.
-              </Typography>
-              <Stack
-                direction="row"
-                justifyContent="space-between"
-                flexWrap="wrap"
-                gap={1}
-              >
-                <Typography fontWeight={600}>
-                  {e.provider} · {money(e.paid)} paid
-                </Typography>
-                <Typography color={remaining < 0 ? "error" : "primary"}>
-                  {money(remaining)} remaining
-                </Typography>
-              </Stack>
-              {items.map((item, i) => {
-                function patch(update: Partial<typeof item>) {
-                  setItems((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, ...update } : r)),
-                  );
-                }
-                return (
-                  <Box key={i} sx={grid}>
-                    <TextField
-                      required
-                      type="date"
-                      label="Withdrawal date"
-                      slotProps={{ inputLabel: { shrink: true } }}
-                      value={item.date}
-                      onChange={(ev) => patch({ date: ev.target.value })}
-                    />
-                    <TextField
-                      {...amountProps}
-                      label="Amount withdrawn ($)"
-                      value={item.amount}
-                      onChange={(ev) => patch({ amount: ev.target.value })}
-                    />
-                    {remaining > 0 && !item.amount && (
-                      <Button
-                        size="small"
-                        sx={{ gridColumn: "1 / -1", justifySelf: "end" }}
-                        onClick={() => patch({ amount: dollars(remaining) })}
-                      >
-                        Use full amount ({money(remaining)})
-                      </Button>
-                    )}
-                    {item.proof && (
-                      <Attachment
-                        expenseId={initial.id}
-                        pending={pending}
-                        label="Attach proof"
-                        value={item.proof}
-                        change={(proof) => patch({ proof })}
-                      />
-                    )}
-                    {(items.length > 1 ||
-                      initial.reimbursements.length > 0) && (
-                      <Button
-                        disabled={files > 0}
-                        onClick={() =>
-                          setItems(items.filter((_, j) => j !== i))
-                        }
-                      >
-                        Remove withdrawal
-                      </Button>
-                    )}
-                  </Box>
-                );
-              })}
-              {remaining > 0 &&
-                initial.reimbursements.length > 0 &&
-                items.every((item) => item.amount && item.date) &&
-                e.receipt && (
-                  <Button
-                    variant="outlined"
-                    onClick={() =>
-                      setItems([
-                        ...items,
-                        {
-                          date: "",
-                          amount: "",
-                          proof: null,
-                        },
-                      ])
-                    }
-                  >
-                    Add withdrawal
-                  </Button>
-                )}
-            </Stack>
-          )}
+          <Stack spacing={2.25} pt={1}>
+            <Box sx={grid}>
+              {field("provider", "Provider")}
+              {field("patient", "Patient")}
+              {field("service", "Service date", "date")}
+              {field("payment", "Payment date", "date")}
+            </Box>
+            {field("description", "Description")}
+            <Box sx={{ ...grid, alignItems: "center" }}>
+              <TextField
+                {...amountProps}
+                label="Amount paid ($)"
+                value={paid}
+                onChange={(ev) => setPaid(ev.target.value)}
+              />
+              <Attachment
+                expenseId={initial.id}
+                pending={pending}
+                label="Attach receipt"
+                value={e.receipt}
+                change={(receipt) => set((prev) => ({ ...prev, receipt }))}
+              />
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+              PDF, JPG or PNG · 3 MB combined per expense
+            </Typography>
+            {field("notes", "Notes")}
+          </Stack>
         </DialogContent>
         {error && <Alert severity="error">{error}</Alert>}
         <DialogActions>
-          {!withdrawals && !!initial.version && (
+          {!!initial.version && !initial.reimbursements.length && (
             <Button
               color="error"
               disabled={busy}
@@ -384,11 +265,7 @@ export default function Editor({
             disabled={busy || files > 0}
             type="submit"
           >
-            {withdrawals
-              ? initial.reimbursements.length
-                ? "Save changes"
-                : "Save withdrawal"
-              : "Save receipt"}
+            Save receipt
           </Button>
         </DialogActions>
       </Box>

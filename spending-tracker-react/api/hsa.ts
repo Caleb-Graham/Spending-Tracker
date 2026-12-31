@@ -1,10 +1,16 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { getAuthenticatedUserId } from "../server/auth.js";
 import { getDatabasePool } from "../server/database.js";
 import { isSameOriginRequest } from "../server/request.js";
 import { schema, summary } from "../shared/hsaExpense.js";
 
+import {
+  withdrawalCommand,
+  WithdrawalError,
+} from "../shared/hsaWithdrawals.js";
+import { hydrate, saveWithdrawal } from "../server/hsa/withdrawals.js";
 import { sendPrivateBlob } from "../server/privateBlob.js";
 import {
   cleanup,
@@ -50,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         [owner, id],
       );
       if (!record) return res.status(404).end();
-      const { details, documents, version } = record;
+      const { documents } = record;
       if (fileId !== undefined) {
         const file = files(documents).find((f) => f.fileId === fileId);
         if (!file) return res.status(404).end();
@@ -63,25 +69,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         );
         return;
       }
-      return res.json({
-        ...details,
-        version,
-        receipt: documents.receipt,
-        reimbursements: details.reimbursements.map((r: object, i: number) => ({
-          ...r,
-          proof: documents.proofs[i],
-        })),
-      });
+      return res.json(hydrate(record));
     }
     if (!req.headers["content-type"]?.startsWith("application/json"))
       return res.status(415).end();
+    if (req.method === "POST") {
+      const parsed = withdrawalCommand.safeParse(req.body);
+      if (!parsed.success) return res.status(400).end();
+      const result = await saveWithdrawal(db, owner, parsed.data);
+      const cleanupWarning = !(await cleanup(result.removed));
+      return res.json({ rows: result.rows, cleanupWarning });
+    }
     if (req.method === "DELETE") {
       const parsed = z
         .object({ id: z.uuid(), version: z.number().int().positive() })
         .safeParse(req.body);
       if (!parsed.success) return res.status(400).end();
       const result = await db.query(
-        "DELETE FROM public.hsa_expenses WHERE owner_id=$1 AND id=$2 AND version=$3 RETURNING documents",
+        "DELETE FROM public.hsa_expenses WHERE owner_id=$1 AND id=$2 AND version=$3 AND jsonb_array_length(details->'reimbursements')=0 RETURNING documents",
         [owner, parsed.data.id, parsed.data.version],
       );
       if (!result.rowCount) return res.status(409).end();
@@ -96,11 +101,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const {
         rows: [current],
       } = await db.query(
-        "SELECT documents FROM public.hsa_expenses WHERE owner_id=$1 AND id=$2 AND version=$3",
+        "SELECT details,documents,version FROM public.hsa_expenses WHERE owner_id=$1 AND id=$2 AND version=$3",
         [owner, e.id, e.version],
       );
       if (!current) return res.status(409).end();
+      // Receipt edits must never erase, change or split a logged withdrawal.
+      if (!isDeepStrictEqual(e.reimbursements, hydrate(current).reimbursements))
+        return res.status(409).end();
+      if (
+        e.reimbursements.length &&
+        (!e.receipt ||
+          e.reimbursements.some(
+            (r) => r.date < e.payment || r.date < e.service,
+          ))
+      )
+        return res
+          .status(422)
+          .json({
+            error: "This change would invalidate a recorded withdrawal.",
+          });
       previous = current.documents;
+    } else if (e.reimbursements.length) {
+      return res.status(400).end();
     }
     const prepared = await prepareDocuments(e, previous);
     if (!prepared) return res.status(400).end();
@@ -123,6 +145,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     return await finish(res, prepared.removed);
   } catch (error) {
+    if (error instanceof WithdrawalError)
+      return res.status(422).json({ error: error.message });
     if (pendingUploads.length) {
       // A PostgreSQL error response confirms rejection. A lost connection can
       // also mean a committed write, so preserve those files for reconciliation.

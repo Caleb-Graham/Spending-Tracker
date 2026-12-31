@@ -2,6 +2,11 @@ import { authorizedFetch } from "./authorizedFetch";
 import { openDB } from "idb";
 import { Expense, Row, summary } from "../../shared/hsaExpense";
 
+import {
+  applyWithdrawal,
+  type WithdrawalCommand,
+} from "../../shared/hsaWithdrawals";
+
 export const isLocalPreview =
   import.meta.env.DEV && import.meta.env.VITE_HSA_API !== "true";
 const conflict = "This expense has changed. Reload before editing.";
@@ -15,16 +20,17 @@ async function request(method: string, id = "", body?: object) {
       cache: "no-store",
     },
   );
+  if (response.status === 422) throw new Error((await response.json()).error);
   if (response.status === 409) throw new Error(conflict);
   if (
     !response.ok ||
-    (method === "GET" &&
+    ((method === "GET" || method === "POST") &&
       !response.headers.get("content-type")?.includes("application/json"))
   )
     throw new Error(
       "Could not access HSA storage. Check your connection and sign-in.",
     );
-  if (method === "GET") return response.json();
+  if (method === "GET" || method === "POST") return response.json();
   if (response.status === 200 && (await response.json()).cleanupWarning)
     return "Changes saved, but some removed files could not be deleted from private storage.";
 }
@@ -77,6 +83,23 @@ export function createHsaService(user: string) {
         db.close();
       }
     },
+    async withdraw(
+      command: WithdrawalCommand,
+    ): Promise<{ rows: Row[]; cleanupWarning: boolean }> {
+      if (!isLocalPreview) return request("POST", "", command);
+      const db = await database();
+      try {
+        const tx = db.transaction("expenses", "readwrite");
+        const expenses: Expense[] = await tx.store.getAll();
+        const changes = applyWithdrawal(expenses, command);
+        for (const e of changes) await tx.store.put(e);
+        const rows = (await tx.store.getAll()).map(summary);
+        await tx.done;
+        return { rows, cleanupWarning: false };
+      } finally {
+        db.close();
+      }
+    },
     async write(e: Expense, remove = false) {
       if (!isLocalPreview)
         return remove
@@ -87,6 +110,8 @@ export function createHsaService(user: string) {
         const tx = db.transaction("expenses", "readwrite");
         const current = await tx.store.get(e.id);
         if ((current?.version ?? 0) !== e.version) throw new Error(conflict);
+        if (current?.reimbursements.length && (remove || !e.receipt))
+          throw new Error("This receipt supports a logged withdrawal.");
         if (remove) await tx.store.delete(e.id);
         else await tx.store.put({ ...e, version: e.version + 1 });
         await tx.done;

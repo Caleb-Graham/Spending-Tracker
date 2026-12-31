@@ -28,6 +28,18 @@ const saved: Expense = {
   notes: "",
 };
 const write = vi.fn();
+const withdraw = vi.fn();
+const other = {
+  ...saved,
+  id: crypto.randomUUID(),
+  paid: 5000,
+  provider: "Dentist",
+};
+const initialRows = [
+  summary(saved),
+  summary(other),
+  summary({ ...saved, id: crypto.randomUUID(), paid: 10000, receipt: null }),
+];
 vi.mock("../../utils/auth", () => ({
   useAuth: () => ({ user: { id: "test-user" }, isAuthenticated: true }),
 }));
@@ -37,10 +49,8 @@ vi.mock("../../context/ThemeContext", () => ({
 vi.mock("../../services/hsaService", () => ({
   isLocalPreview: false,
   createHsaService: () => ({
-    list: async () => [
-      summary(saved),
-      summary({ ...saved, id: crypto.randomUUID(), paid: 5000, receipt: null }),
-    ],
+    list: async () => initialRows,
+    withdraw,
     get: async () => saved,
     write,
   }),
@@ -74,19 +84,30 @@ test("Tools opens on hover, stays open over the menu and supports keyboard acces
   expect(screen.queryByRole("menu")).toBeNull();
 });
 
-test("the summary and filters focus on the amount available to reimburse", async () => {
+test("receipts have no withdrawal actions and search does not change the pooled balance", async () => {
   render(<Hsa />);
   await screen.findByText("Attach");
+  const receipts = within(screen.getByRole("table"));
+  expect(receipts.queryByText(/withdraw|available/i)).toBeNull();
   expect(screen.queryByText(/missing receipts?/i)).toBeNull();
-  fireEvent.mouseDown(screen.getByRole("combobox"));
-  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-    "All expenses",
-    "Available",
-    "Fully withdrawn",
-  ]);
-  fireEvent.click(screen.getByRole("option", { name: "Available" }));
-  expect(screen.getByText("Clinic")).toBeTruthy();
-  expect(screen.queryByText("Attach")).toBeNull();
+  fireEvent.change(
+    screen.getByLabelText("Search provider, patient or description"),
+    { target: { value: "Dentist" } },
+  );
+  expect(screen.queryByText("Clinic")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Log withdrawal" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByText(/Clinic|Dentist|receipt/i)).toBeNull();
+  fireEvent.click(dialog.getByText("Use full amount"));
+  expect(
+    (dialog.getByLabelText(/Amount withdrawn/) as HTMLInputElement).value,
+  ).toBe("175.00");
+  fireEvent.change(dialog.getByLabelText(/Amount withdrawn/), {
+    target: { value: "175.01" },
+  });
+  expect(
+    (dialog.getByText("Save withdrawal") as HTMLButtonElement).disabled,
+  ).toBe(true);
 });
 
 test("adding receipts is separate from tracking withdrawals and only attached receipts count", async () => {
@@ -95,13 +116,17 @@ test("adding receipts is separate from tracking withdrawals and only attached re
       <Hsa />
     </ThemeProvider>,
   );
-  expect(screen.getByRole("progressbar", { name: "Loading HSA receipts" })).toBeTruthy();
+  expect(
+    screen.getByRole("progressbar", { name: "Loading HSA receipts" }),
+  ).toBeTruthy();
   expect(screen.getByRole("heading", { name: "HSA Receipts" })).toBeTruthy();
-  expect(screen.getByLabelText("Search provider, patient or description")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Search provider, patient or description"),
+  ).toBeTruthy();
   expect(screen.queryByText("$0.00")).toBeNull();
-  expect(screen.queryByText("No expenses yet")).toBeNull();
+  expect(screen.queryByText("No receipts yet")).toBeNull();
   const card = screen.getByText("Available to reimburse").parentElement!;
-  await within(card).findByText("$125.00");
+  await within(card).findByText("$175.00");
   expect(getComputedStyle(card).backgroundColor).toBe("rgb(21, 45, 66)");
   expect(getComputedStyle(card).color).toBe("rgb(144, 202, 249)");
   fireEvent.click(screen.getByRole("button", { name: "Add receipt" }));
@@ -116,15 +141,44 @@ test("adding receipts is separate from tracking withdrawals and only attached re
     target: { value: "2026-04-04" },
   });
   fireEvent.change(withdrawal.getByLabelText(/Amount withdrawn/), {
-    target: { value: "25.01" },
+    target: { value: "150.01" },
+  });
+  const logged = crypto.randomUUID();
+  withdraw.mockResolvedValueOnce({
+    rows: [saved, other].map((e, i) =>
+      summary({
+        ...e,
+        version: 2,
+        reimbursements: [
+          {
+            withdrawalId: logged,
+            date: "2026-04-04",
+            amount: i === 0 ? 12500 : 2501,
+            proof: null,
+          },
+        ],
+      }),
+    ),
   });
   fireEvent.click(withdrawal.getByText("Save withdrawal"));
-  await within(card).findByText("$99.99");
-  expect(write).toHaveBeenCalledWith(
-    {
-      ...saved,
-      reimbursements: [{ date: "2026-04-04", amount: 2501, proof: null }],
-    },
-    false,
+  await within(card).findByText("$24.99");
+  expect(withdraw).toHaveBeenCalledWith({
+    action: "log",
+    id: expect.any(String),
+    date: "2026-04-04",
+    amount: 15001,
+  });
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab", { name: "Withdrawals" }));
+  const history = within(
+    screen.getByRole("table", { name: "Withdrawal history" }),
   );
+  expect(history.getByText("$150.01")).toBeTruthy();
+  expect(history.getAllByRole("row")).toHaveLength(2);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  withdraw.mockResolvedValueOnce({ rows: initialRows });
+  fireEvent.click(history.getByText("Remove"));
+  await within(card).findByText("$175.00");
+  expect(withdraw).toHaveBeenLastCalledWith({ action: "remove", id: logged });
+  confirm.mockRestore();
 });

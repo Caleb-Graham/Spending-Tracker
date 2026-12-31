@@ -25,7 +25,7 @@ export function fileSize(file: z.infer<typeof proof>) {
   const encoded = file.data.split(",")[1] ?? "";
   return Math.floor((encoded.replace(/=+$/, "").length * 3) / 4);
 }
-const cents = z.number().int().positive().max(99999999999);
+export const cents = z.number().int().positive().max(99999999999);
 const required = z.string().trim().min(1).max(200);
 export const schema = z
   .object({
@@ -39,9 +39,14 @@ export const schema = z
     paid: cents,
     receipt: proof,
     notes: z.string().max(2000),
-    reimbursements: z
-      .array(z.object({ date: z.iso.date(), amount: cents, proof }))
-      .max(100),
+    reimbursements: z.array(
+      z.object({
+        withdrawalId: z.uuid().optional(),
+        date: z.iso.date(),
+        amount: cents,
+        proof,
+      }),
+    ),
   })
   .refine(
     (e) => reimbursed(e) <= e.paid,
@@ -68,7 +73,7 @@ export function summary(e: Expense) {
   };
 }
 export type Row = ReturnType<typeof summary>;
-export function available(row: Row) {
+export function available(row: Row | Expense) {
   return row.receipt ? row.paid - reimbursed(row) : 0;
 }
 export function toCents(value: string) {
