@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Container,
   LinearProgress,
   MenuItem,
@@ -18,16 +17,21 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Add, ReceiptLong } from "@mui/icons-material";
+import { Add, ReceiptLong, Download } from "@mui/icons-material";
 import { useAuth } from "../../utils/auth";
 import {
   Expense,
+  available,
   money,
   reimbursed,
   Row,
   summary,
 } from "../../../shared/hsaExpense";
-import { isLocalPreview, createHsaService } from "../../services/hsaService";
+import {
+  isLocalPreview,
+  createHsaService,
+  downloadHsaFile,
+} from "../../services/hsaService";
 import Editor from "./Editor";
 
 export default function Hsa() {
@@ -41,6 +45,7 @@ function Tracker({ user }: { user: string }) {
   const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   const [edit, setEdit] = useState<Expense>();
+  const [withdrawals, setWithdrawals] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All expenses");
   useEffect(() => {
@@ -62,6 +67,7 @@ function Tracker({ user }: { user: string }) {
   }, [store]);
   const paid = rows.reduce((sum, e) => sum + e.paid, 0);
   const returned = rows.reduce((sum, e) => sum + reimbursed(e), 0);
+  const balance = rows.reduce((sum, e) => sum + available(e), 0);
   const visible = rows
     .filter((e) => {
       const match = [
@@ -80,19 +86,39 @@ function Tracker({ user }: { user: string }) {
         (filter === "All expenses" ||
           (filter === "Missing receipt"
             ? !e.receipt
-            : filter === "Reimbursed"
+            : filter === "Fully withdrawn"
               ? reimbursed(e) === e.paid
-              : reimbursed(e) < e.paid))
+              : available(e) > 0))
       );
     })
     .sort((a, b) => b.service.localeCompare(a.service));
-  async function open(id: string) {
+  async function open(
+    id: string,
+    mode: "expense" | "withdrawals" | "download",
+  ) {
     setBusy(true);
     setError("");
     try {
-      setEdit(await store.get(id));
+      const expense = await store.get(id);
+      if (mode === "download") {
+        const file = expense.receipt;
+        if (!file)
+          throw new Error(
+            "This receipt has changed. Reload to see the latest version.",
+          );
+        if ("fileId" in file) await downloadHsaFile(id, file.fileId, file.name);
+        else {
+          const link = document.createElement("a");
+          link.href = file.data;
+          link.download = file.name;
+          link.click();
+        }
+      } else {
+        setWithdrawals(mode === "withdrawals");
+        setEdit(expense);
+      }
     } catch (err) {
-      setError(String(err));
+      setWarning(String(err));
     } finally {
       setBusy(false);
     }
@@ -112,15 +138,16 @@ function Tracker({ user }: { user: string }) {
               HSA Receipts
             </Typography>
             <Typography color="text.secondary">
-              Track out-of-pocket expenses and record reimbursements when you
-              take them.
+              Save receipts now and track how much you can reimburse yourself
+              later.
             </Typography>
           </Box>
           <Button
             variant="contained"
             startIcon={<Add />}
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              setWithdrawals(false);
               setEdit({
                 id: crypto.randomUUID(),
                 version: 0,
@@ -133,10 +160,10 @@ function Tracker({ user }: { user: string }) {
                 notes: "",
                 description: "",
                 reimbursements: [],
-              })
-            }
+              });
+            }}
           >
-            Add expense
+            Add receipt
           </Button>
         </Stack>
         {warning && (
@@ -159,21 +186,26 @@ function Tracker({ user }: { user: string }) {
           }}
         >
           {[
-            ["Remaining", money(paid - returned)],
+            ["Available to reimburse", money(balance)],
             ["Total paid", money(paid)],
-            ["Reimbursed", money(returned)],
+            ["Withdrawn", money(returned)],
             ["Missing receipts", rows.filter((e) => !e.receipt).length],
           ].map(([label, value], i) => (
-            <Paper
+            <Box
               key={label}
-              variant="outlined"
               sx={{
                 p: { xs: 1.5, sm: 2.5 },
                 borderRadius: 2,
-                ...(i === 0 && {
-                  bgcolor: "primary.main",
-                  color: "primary.contrastText",
-                }),
+                border: 1,
+                borderColor: i === 0 ? "primary.main" : "divider",
+                bgcolor: (theme) =>
+                  i === 0
+                    ? theme.palette.mode === "dark"
+                      ? "#152d42"
+                      : "#e8f3ff"
+                    : "background.paper",
+                color: i === 0 ? "primary.main" : "text.primary",
+                "& .MuiTypography-root": { color: "inherit" },
               }}
             >
               <Typography variant="body2">{label}</Typography>
@@ -182,11 +214,15 @@ function Tracker({ user }: { user: string }) {
                 fontWeight={600}
                 sx={{ mt: 1, overflowWrap: "anywhere" }}
               >
-                {busy || error ? "—" : value}
+                {(busy && !rows.length) || error ? "—" : value}
               </Typography>
-            </Paper>
+            </Box>
           ))}
         </Box>
+        <Typography variant="body2" color="text.secondary">
+          Only expenses with receipts count toward the available amount. Each
+          logged withdrawal reduces it.
+        </Typography>
         <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2} p={2}>
             <TextField
@@ -206,8 +242,8 @@ function Tracker({ user }: { user: string }) {
             >
               {[
                 "All expenses",
-                "Outstanding",
-                "Reimbursed",
+                "Available",
+                "Fully withdrawn",
                 "Missing receipt",
               ].map((f) => (
                 <MenuItem key={f} value={f}>
@@ -226,8 +262,8 @@ function Tracker({ user }: { user: string }) {
                       "Provider / patient",
                       "Service date",
                       "Paid",
-                      "Reimbursed",
-                      "Remaining",
+                      "Withdrawn",
+                      "Available",
                       "Receipt",
                       "",
                     ].map((h, i) => (
@@ -262,20 +298,55 @@ function Tracker({ user }: { user: string }) {
                         {money(reimbursed(e))}
                       </TableCell>
                       <TableCell align="right">
-                        <strong>{money(e.paid - reimbursed(e))}</strong>
+                        <strong>{e.receipt ? money(available(e)) : "—"}</strong>
                       </TableCell>
                       <TableCell>
-                        <Chip
-                          size="small"
-                          variant="outlined"
-                          color={e.receipt ? "success" : "warning"}
-                          label={e.receipt ? "Attached" : "Missing"}
-                        />
+                        {e.receipt ? (
+                          <Button
+                            size="small"
+                            startIcon={<Download />}
+                            disabled={busy}
+                            onClick={() => open(e.id, "download")}
+                          >
+                            Download
+                          </Button>
+                        ) : (
+                          <Button
+                            size="small"
+                            color="warning"
+                            disabled={busy}
+                            onClick={() => open(e.id, "expense")}
+                          >
+                            Attach
+                          </Button>
+                        )}
                       </TableCell>
-                      <TableCell>
-                        <Button disabled={busy} onClick={() => open(e.id)}>
-                          Manage
-                        </Button>
+                      <TableCell align="right">
+                        <Stack
+                          direction="row"
+                          justifyContent="flex-end"
+                          spacing={1}
+                        >
+                          <Button
+                            disabled={busy}
+                            onClick={() => open(e.id, "expense")}
+                          >
+                            Edit
+                          </Button>
+                          {(e.receipt || e.reimbursements.length > 0) && (
+                            <Button
+                              variant="outlined"
+                              size="small"
+                              sx={{ whiteSpace: "nowrap" }}
+                              disabled={busy}
+                              onClick={() => open(e.id, "withdrawals")}
+                            >
+                              {e.reimbursements.length
+                                ? "Withdrawals"
+                                : "Log withdrawal"}
+                            </Button>
+                          )}
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -293,7 +364,7 @@ function Tracker({ user }: { user: string }) {
                 <Typography color="text.secondary">
                   {rows.length
                     ? "Try another search or filter."
-                    : "Add an expense and attach your receipt. You can record a reimbursement later."}
+                    : "Attach your first receipt to start tracking your available amount."}
                 </Typography>
               </Box>
             )
@@ -303,6 +374,7 @@ function Tracker({ user }: { user: string }) {
       {edit && (
         <Editor
           initial={edit}
+          withdrawals={withdrawals}
           close={() => setEdit(undefined)}
           save={async (e, remove) => {
             const message = await store.write(e, remove);

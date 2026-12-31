@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../utils/auth';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
@@ -8,6 +8,10 @@ import {
   IconButton, 
   Menu, 
   MenuItem,
+  MenuList,
+  Popper,
+  ClickAwayListener,
+  Paper,
   Box,
   Typography,
   Tabs,
@@ -31,6 +35,30 @@ const Header: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [tools, setTools] = useState<HTMLElement | null>(null);
+  const [focusMenu, setFocusMenu] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const keepToolsOpen = () => window.clearTimeout(closeTimer.current);
+  const closeTools = () => {
+    keepToolsOpen();
+    setTools(null);
+    setFocusMenu(false);
+  };
+  const leaveTools = () => {
+    if (!focusMenu) closeTimer.current = window.setTimeout(closeTools, 180);
+  };
+  useEffect(() => {
+    if (!tools) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (focusMenu) tools.focus();
+      closeTools();
+    };
+    document.addEventListener('keydown', escape);
+    return () => {
+      keepToolsOpen();
+      document.removeEventListener('keydown', escape);
+    };
+  }, [tools, focusMenu]);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const { mode, toggleTheme } = useThemeMode();
 
@@ -97,16 +125,47 @@ const Header: React.FC = () => {
             <Tab label="Real Estate" value="/real-estate" component={Link} to="/real-estate/dashboard" />
             <Tab label="Tools" value="tools" icon={<ExpandMore fontSize="small" />} iconPosition="end"
               aria-haspopup="menu" aria-expanded={Boolean(tools)} aria-controls={tools ? 'tools-menu' : undefined}
-              onClick={event => setTools(event.currentTarget)} />
+              onMouseEnter={event => {
+                keepToolsOpen();
+                setTools(event.currentTarget);
+              }}
+              onMouseLeave={leaveTools}
+              onClick={event => {
+                keepToolsOpen();
+                setTools(event.currentTarget);
+                setFocusMenu(event.detail === 0);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  keepToolsOpen();
+                  setTools(event.currentTarget);
+                  setFocusMenu(true);
+                }
+              }}
+            />
           </Tabs>
-          <Menu id="tools-menu" anchorEl={tools} open={Boolean(tools)} onClose={() => setTools(null)}>
-            <MenuItem component={Link} to="/planning" selected={location.pathname === '/planning'} onClick={() => setTools(null)}>
-              <ListItemIcon><Calculate fontSize="small" /></ListItemIcon>Planning
-            </MenuItem>
-            <MenuItem component={Link} to="/hsa" selected={location.pathname === '/hsa'} onClick={() => setTools(null)}>
-              <ListItemIcon><ReceiptLong fontSize="small" /></ListItemIcon>HSA Receipts
-            </MenuItem>
-          </Menu>
+          <Popper open={!!tools} anchorEl={tools} placement="bottom-start" sx={{ zIndex: theme => theme.zIndex.modal }}>
+            <ClickAwayListener onClickAway={event => {
+              if (!tools?.contains(event.target as Node)) closeTools();
+            }}>
+              <Paper elevation={6} onMouseEnter={keepToolsOpen} onMouseLeave={leaveTools}>
+                <MenuList id="tools-menu" autoFocusItem={focusMenu} onKeyDown={event => {
+                  if (event.key === 'Tab') {
+                    tools?.focus();
+                    closeTools();
+                  }
+                }}>
+                  <MenuItem component={Link} to="/planning" selected={location.pathname === '/planning'} onClick={closeTools}>
+                    <ListItemIcon><Calculate fontSize="small" /></ListItemIcon>Planning
+                  </MenuItem>
+                  <MenuItem component={Link} to="/hsa" selected={location.pathname === '/hsa'} onClick={closeTools}>
+                    <ListItemIcon><ReceiptLong fontSize="small" /></ListItemIcon>HSA Receipts
+                  </MenuItem>
+                </MenuList>
+              </Paper>
+            </ClickAwayListener>
+          </Popper>
         </Box>
 
         {/* User Account Section */}

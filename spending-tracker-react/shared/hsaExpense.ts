@@ -68,6 +68,9 @@ export function summary(e: Expense) {
   };
 }
 export type Row = ReturnType<typeof summary>;
+export function available(row: Row) {
+  return row.receipt ? row.paid - reimbursed(row) : 0;
+}
 export function toCents(value: string) {
   if (!/^\d+(\.\d{0,2})?$/.test(value)) return 0;
   return Math.round(Number(value) * 100);
