@@ -1,3 +1,4 @@
+import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../utils/auth';
 import {
@@ -579,7 +580,7 @@ const Categories = () => {
     parentMappingId: 0,
     categoryName: ''
   });
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [notification, setNotification] = useState<{message: string, severity: 'success' | 'error'} | null>(null);
   const [expandedParents, setExpandedParents] = useState<Set<number>>(new Set());
   const [expandedMappings, setExpandedMappings] = useState<Set<number>>(new Set());
@@ -930,9 +931,12 @@ const Categories = () => {
     .filter(p => p.name !== 'Unassigned')
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  if (isLoading && !parentCategories.length) return <PageLoading label="Loading categories" />;
+
   return (
     <DndProvider backend={HTML5Backend}>
       <div className="categories-container">
+        {isLoading && <PageLoading label="Updating categories" />}
         <div className="categories-header">
           {/* Page Header - Simple */}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 3, mb: 3 }}>

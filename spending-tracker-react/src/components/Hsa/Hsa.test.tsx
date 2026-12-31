@@ -80,7 +80,9 @@ test("adding receipts is separate from tracking withdrawals and only attached re
       <Hsa />
     </ThemeProvider>,
   );
-  const card = screen.getByText("Available to reimburse").parentElement!;
+  expect(screen.getByRole("progressbar", { name: "Loading HSA receipts" })).toBeTruthy();
+  expect(screen.queryByText("No expenses yet")).toBeNull();
+  const card = (await screen.findByText("Available to reimburse")).parentElement!;
   await within(card).findByText("$125.00");
   expect(getComputedStyle(card).backgroundColor).toBe("rgb(21, 45, 66)");
   expect(getComputedStyle(card).color).toBe("rgb(144, 202, 249)");

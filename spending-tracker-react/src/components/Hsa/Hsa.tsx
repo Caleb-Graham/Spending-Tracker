@@ -1,10 +1,10 @@
+import PageLoading from "../shared/PageLoading";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
   Button,
   Container,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -123,6 +123,8 @@ function Tracker({ user }: { user: string }) {
       setBusy(false);
     }
   }
+  if (busy && !rows.length) return <PageLoading label="Loading HSA receipts" />;
+
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
@@ -214,7 +216,7 @@ function Tracker({ user }: { user: string }) {
                 fontWeight={600}
                 sx={{ mt: 1, overflowWrap: "anywhere" }}
               >
-                {(busy && !rows.length) || error ? "—" : value}
+                {error ? "—" : value}
               </Typography>
             </Box>
           ))}
@@ -252,7 +254,7 @@ function Tracker({ user }: { user: string }) {
               ))}
             </TextField>
           </Stack>
-          {busy && <LinearProgress />}
+          {busy && <PageLoading label="Loading receipt" />}
           {visible.length ? (
             <TableContainer>
               <Table>

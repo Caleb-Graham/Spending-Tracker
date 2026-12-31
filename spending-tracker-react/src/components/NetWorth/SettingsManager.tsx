@@ -96,7 +96,7 @@ const SettingsManager: React.FC<SettingsManagerProps> = ({
   // ============ ACCOUNTS STATE ============
   const [accounts, setAccounts] = useState<NetWorthAccountWithId[]>([]);
   const [showArchived, setShowArchived] = useState(false);
-  const [isLoadingAccounts, setIsLoadingAccounts] = useState(false);
+  const [isLoadingAccounts, setIsLoadingAccounts] = useState(true);
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<NetWorthAccountWithId | null>(null);
@@ -110,7 +110,7 @@ const SettingsManager: React.FC<SettingsManagerProps> = ({
 
   // ============ CATEGORIES STATE ============
   const [categories, setCategories] = useState<NetWorthCategoryWithId[]>([]);
-  const [isLoadingCategories, setIsLoadingCategories] = useState(false);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<NetWorthCategoryWithId | null>(null);

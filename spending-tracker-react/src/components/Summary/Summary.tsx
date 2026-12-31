@@ -1,3 +1,4 @@
+import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../utils/auth';
 import { 
@@ -49,7 +50,7 @@ const Summary = () => {
     expenses: DetailedCategorySummary[];
   }>({ income: [], expenses: [] });
   const [allCategories, setAllCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'income' | 'expenses'>('expenses');
   const [displayView, setDisplayView] = useState<'data' | 'pie' | 'sankey'>(() => {
@@ -368,6 +369,8 @@ const Summary = () => {
 
     return { nodes, links };
   };
+
+  if (isLoading && !allCategories.length) return <PageLoading label="Loading summary" />;
 
   return (
     <div className="summary-container">

@@ -18,7 +18,6 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  CircularProgress,
   useTheme
 } from '@mui/material';
 import {
@@ -33,6 +32,7 @@ import { getAllCategoryDataNeon } from '../../services/categoryService';
 import { getPlanningBudgetsNeon, savePlanningBudgetNeon, deletePlanningBudgetNeon } from '../../services/planningService';
 import { getScenariosNeon } from '../../services/scenarioService';
 import D3PieChart from '../Summary/PieChart/D3PieChart';
+import PageLoading from '../shared/PageLoading';
 import ScenarioManager from '../ScenarioManager/ScenarioManager';
 import './Planning.css';
 
@@ -62,6 +62,9 @@ const Planning = () => {
   const [parentPlanningData, setParentPlanningData] = useState<ParentPlanningData>({});
   const [expandedParents, setExpandedParents] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [loadedScenario, setLoadedScenario] = useState<Scenario | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [savingStates, setSavingStates] = useState<Set<number>>(new Set());
@@ -171,8 +174,10 @@ const Planning = () => {
   );
 
   useEffect(() => {
-    loadInitialData();
-  }, []);
+    const request = new AbortController();
+    void loadInitialData(request.signal);
+    return () => request.abort();
+  }, [attempt]);
 
   // Clear input cache when view mode changes to force recalculation of display values
   useEffect(() => {
@@ -181,12 +186,13 @@ const Planning = () => {
 
   // Reload planning data when scenario changes
   useEffect(() => {
-    if (currentScenario) {
-      loadPlanningData();
-    }
+    if (!currentScenario) return;
+    const request = new AbortController();
+    void loadPlanningData(currentScenario, request.signal);
+    return () => request.abort();
   }, [currentScenario]);
 
-  const loadInitialData = async () => {
+  const loadInitialData = async (signal: AbortSignal) => {
     try {
       if (!isAuthenticated) {
         throw new Error('No authentication available');
@@ -194,13 +200,14 @@ const Planning = () => {
 
       const accessToken = await getAccessToken();
       
-      setLoading(true);
+      if (signal.aborted) return;
       // Use combined function to fetch all category data in a single query
       const [categoryData, fetchedScenarios] = await Promise.all([
         getAllCategoryDataNeon(accessToken!),
         getScenariosNeon(accessToken!)
       ]);
       
+      if (signal.aborted) return;
       setCategories(categoryData.allCategories);
       setParentCategories(categoryData.parentCategories);
       setCategoryMappings(categoryData.categoryMappings);
@@ -224,19 +231,21 @@ const Planning = () => {
         localStorage.setItem('selectedScenarioId', targetScenario.scenarioId.toString());
       }
     } catch (err) {
-      setError('Failed to load initial data');
+      if (signal.aborted) return;
+      setLoadError('Failed to load planning scenarios.');
       console.error('Error loading initial data:', err);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
-  const loadPlanningData = async () => {
-    if (!currentScenario || !isAuthenticated) return;
-    
+  const loadPlanningData = async (scenario: Scenario, signal: AbortSignal) => {
     try {
       const accessToken = await getAccessToken();
-      const planningBudgets = await getPlanningBudgetsNeon(accessToken!, currentScenario.scenarioId);
+      if (signal.aborted) return;
+      if (!accessToken) throw new Error('No access token available');
+      const planningBudgets = await getPlanningBudgetsNeon(accessToken, scenario.scenarioId);
+      if (signal.aborted) return;
       
       // Initialize planning data with saved values or empty values
       const initialData: PlanningData = {};
@@ -265,8 +274,11 @@ const Planning = () => {
         };
       });
       setParentPlanningData(initialParentData);
+      setInputValues({});
+      setLoadedScenario(scenario);
     } catch (err) {
-      setError('Failed to load planning data');
+      if (signal.aborted) return;
+      setLoadError('Failed to load this budget.');
       console.error('Error loading planning data:', err);
     }
   };
@@ -1052,6 +1064,27 @@ const Planning = () => {
     );
   };
 
+  if (loadError) {
+    return (
+      <Alert severity="error" action={
+        <Button color="inherit" size="small" onClick={() => {
+          setLoading(true);
+          setLoadError(null);
+          setCurrentScenario(null);
+          setLoadedScenario(null);
+          setAttempt(value => value + 1);
+        }}>Retry</Button>
+      }>
+        {loadError}
+      </Alert>
+    );
+  }
+
+  // A scenario can be selected before its saved amounts are available.
+  if (loading || (currentScenario && currentScenario !== loadedScenario)) {
+    return <PageLoading label="Loading planning" />;
+  }
+
   const { totalIncome, totalExpenses, netAmount, budgetAllocationPercentage } = calculateTotals();
 
   return (
@@ -1295,11 +1328,7 @@ const Planning = () => {
           </Paper>
 
           {/* Income Categories */}
-          {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-              <CircularProgress />
-            </Box>
-          ) : incomeParents.length > 0 || getStandaloneCategories('Income').length > 0 ? 
+          {incomeParents.length > 0 || getStandaloneCategories('Income').length > 0 ?
             renderOrganizedCategories('Income', 'Income') :
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               No income categories found. Please add some categories first.
@@ -1307,11 +1336,7 @@ const Planning = () => {
           }
 
           {/* Expense Categories */}
-          {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-              <CircularProgress />
-            </Box>
-          ) : expenseParents.length > 0 || getStandaloneCategories('Expense').length > 0 ? 
+          {expenseParents.length > 0 || getStandaloneCategories('Expense').length > 0 ?
             renderOrganizedCategories('Expense', 'Expenses') :
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               No expense categories found. Please add some categories first.
@@ -1324,7 +1349,6 @@ const Planning = () => {
               variant="outlined"
               size="small"
               onClick={handleClearAll}
-              disabled={loading}
               color="error"
             >
               Clear All

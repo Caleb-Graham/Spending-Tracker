@@ -1,3 +1,4 @@
+import PageLoading from '../shared/PageLoading';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../utils/auth';
 import {
@@ -86,7 +87,7 @@ const NetWorth: React.FC = () => {
   const [snapshots, setSnapshots] = useState<NetWorthSnapshot[]>([]);
   const [selectedSnapshot, setSelectedSnapshot] = useState<NetWorthSnapshot | null>(null);
   const [categorySummary, setCategorySummary] = useState<NetWorthCategorySummary | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [accountTemplates, setAccountTemplates] = useState<(CreateNetWorthAssetRequest & { isArchived?: boolean })[]>([]);
   
@@ -861,6 +862,8 @@ const NetWorth: React.FC = () => {
     }
     return null;
   };
+
+  if (isLoading && !snapshots.length) return <PageLoading label="Loading net worth" />;
 
   return (
     <div className="networth-container">

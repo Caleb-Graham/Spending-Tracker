@@ -1,10 +1,10 @@
+import PageLoading from "../shared/PageLoading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -161,6 +161,8 @@ export default function RealEstate() {
     ? `/real-estate/${section}`
     : "/real-estate/dashboard";
 
+  if (isLoading && !data.accountId) return <PageLoading label="Loading real estate" />;
+
   return (
     <main className="real-estate-container">
       <Box className="real-estate-page-header">
@@ -182,9 +184,7 @@ export default function RealEstate() {
           Recurring entries could not be posted. Totals show the transactions already recorded.
         </Alert>
       )}
-      {isLoading && !data.accountId ? (
-        <Box className="real-estate-loading"><CircularProgress aria-label="Loading real estate accounting" /></Box>
-      ) : !data.accountId ? (
+      {!data.accountId ? (
         error ? null : <Alert severity="info">Create or join an account before setting up real estate accounting.</Alert>
       ) : data.properties.length === 0 ? (
         <Box className="real-estate-empty-state">

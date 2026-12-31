@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HexclaveProvider, HexclaveTheme, HexclaveHandler } from '@hexclave/react';
 import './App.css';
+import PageLoading from './components/shared/PageLoading';
 import Header from './components/shared/Header';
 import Summary from './components/Summary/Summary';
 import Transactions from './components/Transactions/Transactions';
@@ -18,14 +19,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isPending } = useAuth();
   
   if (isPending) {
-    return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div>;
+    return <PageLoading label="Checking sign-in" />;
   }
   
   if (!isAuthenticated) {
     return <Navigate to="/handler/sign-in" replace />;
   }
   
-  return <>{children}</>;
+  return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
 }
 
 function AuthHandler() {
@@ -56,7 +57,7 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <Router>
         <HexclaveProvider app={hexclaveApp}>
           <HexclaveTheme>
